@@ -187,7 +187,7 @@ if [[ "${supported}" != yes ]]; then
 fi
 
 # --force: drop stale generated files of earlier runs now that the config and MCU are valid
-rm -f "${dest}/target.c" "${resources}/timers.txt"
+rm -f "${dest}/target.c" "${dest}/target.mk" "${resources}/timers.txt"
 
 
 
@@ -304,7 +304,8 @@ echo '' >> "${hFile}"
 
 grep "BOARD_NAME" "$config" >> "${hFile}"
 grep "MANUFACTURER_ID" "$config" >> "${hFile}"
-grep "define FC_TARGET_MCU" "$config" >> "${hFile}" # EmuFlight reads the MCU group from this header
+# EmuFlight reads the MCU group from this define and names the F722 group STM32F7X2
+grep "define FC_TARGET_MCU" "$config" | sed -E 's/(FC_TARGET_MCU[[:space:]]+)STM32F722/\1STM32F7X2/' >> "${hFile}"
 echo '' >> "${hFile}"
 
 # timers: EmuFlight resolves timer and channel at run time from TIMER_PIN_MAPPING; copy it verbatim
@@ -678,7 +679,7 @@ if grep -q 'RX_SPI_' "$config" ; then
 
     if grep -q 'RX_SPI_EXPRESSLRS' "$config" ; then
         # EmuFlight names the ExpressLRS pins RX_EXPRESSLRS_SPI_*_PIN and does not use the bare RX_SPI_CS/EXTI/BIND/LED names
-        sed -i -E 's/RX_SPI_EXPRESSLRS_(RESET|BUSY)_PIN/RX_EXPRESSLRS_SPI_\1_PIN/; /^#define[[:space:]]+RX_SPI_(CS|EXTI|BIND|LED)[[:space:]]/d' "${hFile}"
+        sed -i -E 's/\bRX_SPI_EXPRESSLRS_(RESET|BUSY)_PIN\b/RX_EXPRESSLRS_SPI_\1_PIN/; /^[[:space:]]*#[[:space:]]*define[[:space:]]+RX_SPI_(CS|EXTI|BIND|LED)([[:space:]]|$)/d' "${hFile}"
         grep 'RX_EXPRESSLRS_TIMER_INSTANCE' "$config" >> "${hFile}"
         notice 'ExpressLRS: the receiver timer needs its clock enabled; map one pin of RX_EXPRESSLRS_TIMER_INSTANCE in TIMER_PIN_MAPPING (spare entry, dmaopt -1) when no motor, LED or PPM pad uses that timer.'
     fi
@@ -893,7 +894,13 @@ for tok in $(echo "${timerMap}" | grep -oE 'TIMER_PIN_MAP[[:space:]]*\([^,]*,[^,
 done
 
 # a pad named by a chip select, interrupt, ADC or beeper define and by another role needs a hand check
-conflicts=$(awk '/^[[:space:]]*#[[:space:]]*define[[:space:]]+[A-Z0-9_]+_PIN[[:space:]]+P[A-K][0-9]+/ { if ($2 !~ /^(MPU|ICM|BMI|LSM|GYRO)[A-Z0-9_]*_CS_PIN$/) names[$3] = names[$3] " " $2 }
+conflicts=$(awk '/^[[:space:]]*#[[:space:]]*define[[:space:]]+([A-Z0-9_]+_PIN|MPU_INT_EXTI)[[:space:]]+P[A-K][0-9]+/ {
+        role = $2
+        if (role ~ /^(MPU|ICM|BMI|LSM|GYRO)[A-Z0-9_]*_CS_PIN$/) role = "GYRO_CS_PIN"
+        else if (role ~ /^(BARO|BMP|DPS|LPS|MS5611|QMP)[A-Z0-9_]*_CS_PIN$/) role = "BARO_CS_PIN"
+        else if (role == "MPU_INT_EXTI") role = "GYRO_1_EXTI_PIN"
+        if (!((($3) SUBSEP role) in seen)) { seen[$3, role] = 1; names[$3] = names[$3] " " role }
+    }
     END { for (p in names) { n = split(names[p], a, " "); if (n > 1 && names[p] ~ /(_CS_PIN|_EXTI_PIN|ADC_PIN|BEEPER_PIN|_BUSY_PIN|_RESET_PIN)/) print p ":" names[p] } }' "${hFile}" | sort)
 while IFS= read -r line; do
     [[ -n "${line}" ]] && notice "pad shared by several roles, check the board before keeping it: ${line}"

@@ -29,6 +29,7 @@ The old `betaflight/unified-targets` repo (`.config` files, `VEND-TARGETNAME` fo
 
 EmuFlight reads the MCU group from `FC_TARGET_MCU` in `target.h` (`make/targets.mk`), so the converter copies that define and writes no `target.mk`.
 `TARGET_BOARD_IDENTIFIER` is not written: `common_defaults_post.h` sets the per-MCU generic ID.
+Reference configs name the F722 `STM32F722`; EmuFlight's group is `STM32F7X2`, so the converter rewrites that value.
 The converter accepts STM32F405, F411, F446, F7X2, F745, H723, H725, H730, H743, H750 and AT32F435G/M configs and aborts on any other MCU.
 
 ## Timers (TIMER_PIN_MAPPING)
@@ -76,6 +77,7 @@ EmuFlight uses the same `SPIn_SDI_PIN` / `SPIn_SDO_PIN` names; the converter cop
 - DMA options are copied from the reference; check each DMA stream for collisions after conversion
 - SPI RX ExpressLRS: the converter renames the reset and busy pins to `RX_EXPRESSLRS_SPI_RESET_PIN` / `RX_EXPRESSLRS_SPI_BUSY_PIN`, copies `RX_EXPRESSLRS_TIMER_INSTANCE` and drops the bare `RX_SPI_CS/EXTI/BIND/LED` names. An open item reminds you to map one pin of the receiver timer so its clock is enabled.
 - SPI RX FrSky and FlySky: partially automated, manual completion needed
+- A forced run deletes a stale `target.mk` in the output folder.
 - A pad shared by a chip select, interrupt, ADC, beeper, reset or busy define and another role is listed as an open item; verify it against the board before keeping it (the reference config can carry a wrong pin)
 - VTX RTC6705: skipped entirely, add manually if needed
 - GPS: skipped
