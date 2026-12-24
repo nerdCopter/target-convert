@@ -36,7 +36,9 @@ For offline runs `convert.py` reads a local `betaflight/config` checkout named i
 ## MCU family routing
 
 EmuFlight reads the MCU group from `FC_TARGET_MCU` in `target.h` (`make/targets.mk`), so the converter copies that define and writes no `target.mk`.
-`TARGET_BOARD_IDENTIFIER` is not written: `common_defaults_post.h` sets the per-MCU generic ID.
+`common_defaults_post.h` sets `TARGET_BOARD_IDENTIFIER` for the STM32 F405, F411, F446, F7X2, F745, H743, H723 and H725 groups, so the converter writes none for them.
+The AT32F435 groups, H730 and H750 have no default. The converter writes `A435` (AT32F435G and M), `S730` and `S750`, the Betaflight generic IDs, and for AT32F435G and M also `FLASH_PAGE_SIZE` (2K and 4K sectors).
+The H750 has 128 KB of internal flash. An open item says the firmware must run from external flash (`FC_VMA_ADDRESS`, `CONFIG_IN_EXTERNAL_FLASH`).
 Reference configs name the F722 `STM32F722`; EmuFlight's group is `STM32F7X2`, so the converter rewrites that value.
 The converter accepts STM32F405, F411, F446, F7X2, F745, H723, H725, H730, H743, H750 and AT32F435G/M configs and aborts on any other MCU.
 
@@ -96,3 +98,12 @@ EmuFlight uses the same `SPIn_SDI_PIN` / `SPIn_SDO_PIN` names; the converter cop
 - Some rare peripheral combinations not accounted for
 - Read `resources/open-items.txt` for items needing manual attention; target files carry no `notice` comments
 - `DEFAULT_FEATURES` is copied from the reference only; EmuFlight already adds OSD, telemetry and airmode
+
+## EmuFlight master build compatibility
+
+A build of converted boards on EmuFlight master fixed these rules. Both tools follow them.
+- I2C pins are written as `I2Cn_SCL_PIN` and `I2Cn_SDA_PIN`, the names EmuFlight reads. `USE_I2C` is written only when the reference defines I2C pins.
+- A value comes from the first active `#define` of its name. A different value on a later line becomes an open item.
+- A pin define whose value is a name (`SPI1_NSS_PIN`, `PERIPH_12V_EN`) gets the reference's define of that name, up to three levels.
+- `USE_OCTOSPI` defines are commented out: EmuFlight has no generic OctoSPI support.
+- Open items name gaps the reference leaves: `USE_DUAL_GYRO` without `GYRO_2_SPI_BUS`, `USE_RX_SPI` without `RX_SPI_CS_PIN`, `USE_MAG_SPI_AK8963` without `AK8963_CS_PIN` or `AK8963_SPI_INSTANCE`, an I2C name without I2C pins.

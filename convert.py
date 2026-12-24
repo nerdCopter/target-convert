@@ -624,17 +624,6 @@ class Converter:
         print("building PINIO")
         if has("PINIO[0-9]_"):
             copy(grep("PINIO[0-9]_"))
-            pinio = re.compile(r"^" + S + r"*#" + S + r"*define" + S + r"+PINIO[0-9]_PIN" + S)
-            aliases = set()
-            for ln in self.cfg:
-                if pinio.search(ln):
-                    tok = awk3([ln])
-                    if re.fullmatch(r"[A-Z][A-Z0-9_]*", tok) and not re.fullmatch(r"NONE|P[A-K][0-9]+", tok):
-                        aliases.add(tok)
-            for alias in sorted(aliases):
-                v = self.cfg_value(alias)
-                if v:
-                    w(f"#define {alias} {v}")
             w("#define USE_PINIOBOX")
             w()
 
@@ -660,12 +649,37 @@ class Converter:
         w(f"#define DEFAULT_RX_FEATURE     {feature_rx}")
         w()
 
+        self.add_pin_aliases()
+
         print("cleaning files")
         self.sed_lines(lambda ln: None if '"TODO"' in ln else ln)
         self.dedup()
         self.check_timer_tokens(timer_map)
         self.check_hand_items()
         self.check_conflicts()
+
+    def add_pin_aliases(self):
+        """A pin define whose value is a name (SPI1_NSS_PIN, PERIPH_12V_EN) needs the reference's define of that name."""
+        use = re.compile(r"^" + S + r"*#" + S + r"*define" + S + r"+[A-Z0-9_]+_PIN" + S + r"+([A-Z][A-Z0-9_]*)" + S
+                         + r"*(//.*)?$")
+        for _ in range(3):
+            lines = self.h.split("\n")
+            used = []
+            for ln in lines:
+                m = use.search(ln)
+                if m and not re.fullmatch(r"NONE|P[A-K][0-9]+", m.group(1)) and m.group(1) not in used:
+                    used.append(m.group(1))
+            added = False
+            for tok in sorted(used):
+                rx = re.compile(r"^" + S + r"*#" + S + r"*define" + S + r"+" + re.escape(tok) + r"(" + S + r"|$)")
+                if any(rx.search(ln) for ln in lines):
+                    continue
+                v = self.cfg_value(tok)
+                if v:
+                    self.w(f"#define {tok} {v}")
+                    added = True
+            if not added:
+                break
 
     def dedup(self):
         timer_start = re.compile(r"^" + S + r"*#" + S + r"*define" + S + r"+TIMER_PIN_MAPPING(" + S + r"|$)")

@@ -882,10 +882,6 @@ fi
 echo "building PINIO"
 if grep -q 'PINIO[0-9]_' "$config" ; then
     grep 'PINIO[0-9]_' "$config" >> "${hFile}"
-    # a PINIOn_PIN may name an alias the reference defines (for example PERIPH_12V_EN); copy that define too
-    for pinAlias in $(grep -E '^[[:space:]]*#[[:space:]]*define[[:space:]]+PINIO[0-9]_PIN[[:space:]]' "$config" | awk '{print $3}' | grep -E '^[A-Z][A-Z0-9_]*$' | grep -vE '^(NONE|P[A-K][0-9]+)$' | LC_ALL=C sort -u); do
-        v=$(cfg_value "${pinAlias}"); [[ -n "$v" ]] && echo "#define ${pinAlias} ${v}" >> "${hFile}"
-    done
     echo '#define USE_PINIOBOX' >> "$hFile"
     echo '' >> "$hFile"
 fi
@@ -908,6 +904,17 @@ awk '/^[[:space:]]*#[[:space:]]*define[[:space:]]+DEFAULT_FEATURES[[:space:]]/ {
 echo "#define DEFAULT_RX_FEATURE     ${featureRX}" >> "${hFile}"
 echo '' >> "${hFile}"
 
+
+# a pin define whose value is a name (SPI1_NSS_PIN, PERIPH_12V_EN) needs the reference's define of that name
+for _ in 1 2 3; do
+    added=0
+    for pinAlias in $(awk '/^[ \t]*#[ \t]*define[ \t]+[A-Z0-9_]+_PIN[ \t]+[A-Z][A-Z0-9_]*[ \t]*(\/\/.*)?$/ { print $3 }' "${hFile}" | grep -vE '^(NONE|P[A-K][0-9]+)$' | LC_ALL=C sort -u); do
+        grep -qE "^[[:space:]]*#[[:space:]]*define[[:space:]]+${pinAlias}([[:space:]]|\$)" "${hFile}" && continue
+        v=$(cfg_value "${pinAlias}")
+        if [[ -n "$v" ]]; then echo "#define ${pinAlias} ${v}" >> "${hFile}"; added=1; fi
+    done
+    [[ $added -eq 0 ]] && break
+done
 
 echo 'cleaning files'
 sed '/"TODO"/d' -i "${hFile}"
