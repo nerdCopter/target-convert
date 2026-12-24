@@ -64,6 +64,9 @@ def main(argv):
                 got = read(os.path.join(tmp, board, rel))
                 gold_path = os.path.join(GOLDEN, board, rel)
                 if update:
+                    if got is None and os.path.exists(gold_path):
+                        print(f"obsolete golden file, remove it by hand: {gold_path}")
+                        failed += 1
                     if got is not None:
                         os.makedirs(os.path.dirname(gold_path), exist_ok=True)
                         with open(gold_path, "w", encoding="latin-1", newline="") as f:

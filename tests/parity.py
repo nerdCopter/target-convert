@@ -67,9 +67,15 @@ def norm_lines(path, sort=False, exact=False):
     return sorted(ln for ln in out if ln) if sort else out
 
 
+PROGRESS = re.compile(r"(creating |resolving manufacturer|manufacturer: |downloading|MCU: |config\.h: )")
+
+
 def run(cmd, env, cwd):
     p = subprocess.run(cmd, env=env, cwd=cwd, capture_output=True, text=True, errors="replace")
-    return p.returncode, [ln for ln in p.stdout.split("\n") if ln][-2:] if p.returncode else []
+    if not p.returncode:
+        return 0, []
+    lines = [ln for ln in p.stdout.split("\n") if ln and not PROGRESS.match(ln)]
+    return p.returncode, lines[-2:]
 
 
 def compare(board, work, env_sh, env_py):
@@ -103,6 +109,9 @@ def main(argv):
     argv = list(argv)
     variant = None
     if argv[1] == "--variant":
+        if len(argv) < 4 or argv[2] not in ("crlf", "noeol"):
+            print(__doc__)
+            return 2
         variant = argv[2]
         del argv[1:3]
     cfg = os.path.abspath(argv[1])
