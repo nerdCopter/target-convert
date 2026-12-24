@@ -50,15 +50,14 @@ SUPPORTED_MCU = {
     "AT32F435G", "AT32F435M",
 }
 
-# Defines EmuFlight needs per MCU group but does not default: the board identifier of the AT32 and H730/H750
-# groups and the AT32 flash page size.
+# Defines EmuFlight needs per MCU group but does not default: the Betaflight generic board identifier of the AT32,
+# H730 and H750 groups and the AT32 flash page size.
 GROUP_DEFINES = {
     "AT32F435G": ['#define TARGET_BOARD_IDENTIFIER "A435"', "#define FLASH_PAGE_SIZE ((uint32_t)0x0800) // 2K sectors"],
     "AT32F435M": ['#define TARGET_BOARD_IDENTIFIER "A435"', "#define FLASH_PAGE_SIZE ((uint32_t)0x1000) // 4K sectors"],
-    "STM32H730": ['#define TARGET_BOARD_IDENTIFIER "SH73"'],
-    "STM32H750": ['#define TARGET_BOARD_IDENTIFIER "SH75"'],
+    "STM32H730": ['#define TARGET_BOARD_IDENTIFIER "S730"'],
+    "STM32H750": ['#define TARGET_BOARD_IDENTIFIER "S750"'],
 }
-GROUP_ID_PLACEHOLDER = {"STM32H730": "SH73", "STM32H750": "SH75"}
 H750_FLASH_NOTE = ("The H750 has 128 KB of internal flash; the firmware does not fit. Run it from external flash: "
                    "set FC_VMA_ADDRESS and CONFIG_IN_EXTERNAL_FLASH as the SPRACINGH7NANO target does.")
 
@@ -300,9 +299,6 @@ class Converter:
             w(re.sub(r"(FC_TARGET_MCU" + S + r"+)STM32F722", r"\1STM32F7X2", ln, count=1))
         for line in GROUP_DEFINES.get(mcu, []):
             w(line)
-        if mcu in GROUP_ID_PLACEHOLDER:
-            self.notice(f'TARGET_BOARD_IDENTIFIER "{GROUP_ID_PLACEHOLDER[mcu]}" is a placeholder: EmuFlight has no default '
-                        f'for the {mcu[5:]} group. Pick a unique 4-character identifier.')
         if mcu == "STM32H750":
             self.notice(H750_FLASH_NOTE)
         w()
@@ -536,8 +532,8 @@ class Converter:
         named = re.compile(r"^" + S + r"*#" + S + r"*define" + S + r"+[A-Z0-9_]*I2C[A-Z0-9_]*(" + S + r"|$)")
         pins = re.compile(r"^" + S + r"*#" + S + r"*define" + S + r"+I2C[1-4]_(SCL|SDA)_PIN(" + S + r"|$)")
         if any(named.search(ln) for ln in self.cfg) and not any(pins.search(ln) for ln in self.cfg):
-            self.notice("config.h names an I2C bus but defines no I2Cn_SCL_PIN or I2Cn_SDA_PIN; USE_I2C is not "
-                        "written. Add USE_I2C, USE_I2C_DEVICE_n and the pins by hand if the board needs them.")
+            self.notice("config.h names an I2C bus but defines no I2Cn_SCL_PIN or I2Cn_SDA_PIN; no I2C device or "
+                        "pin defines are written. Add USE_I2C_DEVICE_n and the pins by hand if the board needs them.")
         translate("USE_I2C[0-4]_PULLUP", "#define USE_I2C_PULLUP")
         for i in range(1, 5):
             if has(f"I2C{i}_"):

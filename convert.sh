@@ -317,7 +317,7 @@ grep "BOARD_NAME" "$config" >> "${hFile}"
 grep "MANUFACTURER_ID" "$config" >> "${hFile}"
 # EmuFlight reads the MCU group from this define and names the F722 group STM32F7X2
 grep "define FC_TARGET_MCU" "$config" | sed -E 's/(FC_TARGET_MCU[[:space:]]+)STM32F722/\1STM32F7X2/' >> "${hFile}"
-# common_defaults_post.h has no board identifier for the AT32 and the H730 and H750 groups; the AT32 flash page size is per group
+# common_defaults_post.h has no board identifier for the AT32, H730 and H750 groups (Betaflight generic IDs); the AT32 flash page size is per group
 case "${mcu}" in
     AT32F435G)
         echo '#define TARGET_BOARD_IDENTIFIER "A435"' >> "${hFile}"
@@ -325,12 +325,9 @@ case "${mcu}" in
     AT32F435M)
         echo '#define TARGET_BOARD_IDENTIFIER "A435"' >> "${hFile}"
         echo '#define FLASH_PAGE_SIZE ((uint32_t)0x1000) // 4K sectors' >> "${hFile}" ;;
-    STM32H730)
-        echo '#define TARGET_BOARD_IDENTIFIER "SH73"' >> "${hFile}"
-        notice 'TARGET_BOARD_IDENTIFIER "SH73" is a placeholder: EmuFlight has no default for the H730 group. Pick a unique 4-character identifier.' ;;
+    STM32H730) echo '#define TARGET_BOARD_IDENTIFIER "S730"' >> "${hFile}" ;;
     STM32H750)
-        echo '#define TARGET_BOARD_IDENTIFIER "SH75"' >> "${hFile}"
-        notice 'TARGET_BOARD_IDENTIFIER "SH75" is a placeholder: EmuFlight has no default for the H750 group. Pick a unique 4-character identifier.'
+        echo '#define TARGET_BOARD_IDENTIFIER "S750"' >> "${hFile}"
         notice 'The H750 has 128 KB of internal flash; the firmware does not fit. Run it from external flash: set FC_VMA_ADDRESS and CONFIG_IN_EXTERNAL_FLASH as the SPRACINGH7NANO target does.' ;;
 esac
 echo '' >> "${hFile}"
@@ -790,7 +787,7 @@ fi
 #grep MAG_I2C_INSTANCE $config >> ${hFile} # purge as it will be duplicated by grep I2CDEV_${i}
 translate 'I2C[1-4]_' "$config" '#define USE_I2C' "${hFile}"
 if grep -qE '^[[:space:]]*#[[:space:]]*define[[:space:]]+[A-Z0-9_]*I2C[A-Z0-9_]*([[:space:]]|$)' "$config" && ! grep -qE '^[[:space:]]*#[[:space:]]*define[[:space:]]+I2C[1-4]_(SCL|SDA)_PIN([[:space:]]|$)' "$config" ; then
-    notice 'config.h names an I2C bus but defines no I2Cn_SCL_PIN or I2Cn_SDA_PIN; USE_I2C is not written. Add USE_I2C, USE_I2C_DEVICE_n and the pins by hand if the board needs them.'
+    notice 'config.h names an I2C bus but defines no I2Cn_SCL_PIN or I2Cn_SDA_PIN; no I2C device or pin defines are written. Add USE_I2C_DEVICE_n and the pins by hand if the board needs them.'
 fi
 translate 'USE_I2C[0-4]_PULLUP' "$config" '#define USE_I2C_PULLUP' "${hFile}"
 for i in {1..4}
