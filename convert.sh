@@ -928,6 +928,10 @@ for tok in $(echo "${timerMap}" | grep -oE 'TIMER_PIN_MAP[[:space:]]*\([^,]*,[^,
     grep -qE "^[[:space:]]*#[[:space:]]*define[[:space:]]+${tok}[[:space:]]" "${hFile}" || notice "TIMER_PIN_MAPPING names ${tok}, which target.h does not define."
 done
 
+# the firmware of these boards runs from external flash; a converted target links only if it fits the internal flash
+if grep -qE '^[[:space:]]*#[[:space:]]*define[[:space:]]+(USE_FIRMWARE_PARTITION|CONFIG_IN_EXTERNAL_FLASH|CONFIG_IN_MEMORY_MAPPED_FLASH)([[:space:]]|$)' "$config" ; then
+    notice 'config.h runs the firmware or the configuration from external flash, which EmuFlight supports only through FC_VMA_ADDRESS and CONFIG_IN_EXTERNAL_FLASH in a hand-made target.h. The link fails when the firmware does not fit the internal flash.'
+fi
 # EmuFlight reads GYRO_2_SPI_BUS for a dual gyro
 if grep -qE '^[[:space:]]*#[[:space:]]*define[[:space:]]+USE_DUAL_GYRO([[:space:]]|$)' "${hFile}" && ! grep -qE '^[[:space:]]*#[[:space:]]*define[[:space:]]+GYRO_2_SPI_BUS[[:space:]]' "${hFile}" ; then
     notice 'USE_DUAL_GYRO is defined without GYRO_2_SPI_BUS; config.h has no GYRO_2_SPI_INSTANCE. Add the second gyro bus by hand.'

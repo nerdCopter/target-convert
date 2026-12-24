@@ -721,6 +721,12 @@ class Converter:
             rx = re.compile(r"^" + S + r"*#" + S + r"*define" + S + r"+" + name + tail)
             return any(rx.search(ln) for ln in self.h.split("\n"))
 
+        ext = re.compile(r"^" + S + r"*#" + S + r"*define" + S + r"+(USE_FIRMWARE_PARTITION|CONFIG_IN_EXTERNAL_FLASH|"
+                         r"CONFIG_IN_MEMORY_MAPPED_FLASH)(" + S + r"|$)")
+        if any(ext.search(ln) for ln in self.cfg):
+            self.notice("config.h runs the firmware or the configuration from external flash, which EmuFlight supports "
+                        "only through FC_VMA_ADDRESS and CONFIG_IN_EXTERNAL_FLASH in a hand-made target.h. The link "
+                        "fails when the firmware does not fit the internal flash.")
         if defined("USE_DUAL_GYRO") and not defined("GYRO_2_SPI_BUS", S):
             self.notice("USE_DUAL_GYRO is defined without GYRO_2_SPI_BUS; config.h has no GYRO_2_SPI_INSTANCE. "
                         "Add the second gyro bus by hand.")
