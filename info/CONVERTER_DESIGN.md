@@ -14,6 +14,14 @@ The tree query is an unauthenticated GitHub REST API call, capped at 60 req/hr p
 
 The old `betaflight/unified-targets` repo (`.config` files, `VEND-TARGETNAME` format) is no longer used, and is unrelated to the manufacturer directory above — that vendor prefix is resolved automatically, not supplied by the caller.
 
+## Two implementations
+
+`convert.sh` (bash) and `convert.py` (Python 3, standard library only) are both maintained and must write the same definitions. `tests/parity.py` runs both on the same config and compares `target.h`, `resources/config.h` and `resources/open-items.txt`. It collapses whitespace runs outside double-quoted strings and character literals, compares `resources/config.h` byte for byte and `open-items.txt` as a sorted list, and compares blank lines and string contents exactly. Both tools must also give the same exit status and abort message. A behavior change lands in both tools in the same change.
+
+`convert.py` keeps the bash semantics on purpose (substring matches, first-field extraction, the order of writes), so that the comparison is exact. Its gyro driver, flash chip, unsupported `USE_` and MCU lists are data tables at the top of the file.
+
+For offline runs `convert.py` reads a local `betaflight/config` checkout named in `TARGET_CONVERT_CONFIG_DIR`; `tests/parity.py` gives `convert.sh` a stub `wget` that serves the same checkout.
+
 ## Input format
 
 ```
@@ -27,17 +35,10 @@ The old `betaflight/unified-targets` repo (`.config` files, `VEND-TARGETNAME` fo
 
 ## MCU family routing
 
-| Betaflight MCU | `TARGET_BOARD_IDENTIFIER` | Make target group |
-|---|---|---|
-| STM32F405 | `S405` | `F405_TARGETS` |
-| STM32F411 | `S411` | `F411_TARGETS` |
-| STM32F446 | `S446` | `F446_TARGETS` |
-| STM32F7X2/F722 | `S7X2` | `F7X2RE_TARGETS` |
-| STM32F745 | `S745` | `F7X5XG_TARGETS` |
-| STM32H723/H725 | `SH72` | `H723_TARGETS` |
-| STM32H730 | `S730` | `H730_TARGETS` |
-| STM32H743 | `SH74` | `H743_TARGETS` |
-| STM32H750 | `S750` | `H750_TARGETS` |
+EmuFlight reads the MCU group from `FC_TARGET_MCU` in `target.h` (`make/targets.mk`), so the converter copies that define and writes no `target.mk`.
+`TARGET_BOARD_IDENTIFIER` is not written: `common_defaults_post.h` sets the per-MCU generic ID.
+Reference configs name the F722 `STM32F722`; EmuFlight's group is `STM32F7X2`, so the converter rewrites that value.
+The converter accepts STM32F405, F411, F446, F7X2, F745, H723, H725, H730, H743, H750 and AT32F435G/M configs and aborts on any other MCU.
 
 ## Timers (TIMER_PIN_MAPPING)
 
@@ -57,6 +58,10 @@ The converter copies into `target.h`:
 
 It writes no `timerHardware[]`, `target.c`, `USED_TIMERS`, `USABLE_TIMER_CHANNEL_COUNT` or `TARGET_IO_PORTx`. EmuFlight master raises `#error` for a positive `USABLE_TIMER_CHANNEL_COUNT` and defaults every port mask to `0xffff`. The reference `dmaopt` values win, including any DMA stream collision they carry.
 
+## SD card over SDIO
+
+For an SDIO config the converter writes `USE_SDCARD_SDIO` and copies the reference `SDIO_CK_PIN`, `SDIO_CMD_PIN`, `SDIO_D0_PIN` to `SDIO_D3_PIN`, `SDIO_DEVICE`, `SDIO_USE_4BIT` and `SDIO_CLOCK_DIV` verbatim. EmuFlight reads them in `src/main/pg/sdio.c` and `src/main/drivers/sdio_h7xx.c`; without them the SDIO pins default to `NONE`.
+
 ## GYRO SPI naming
 
 EmuFlight uses:
@@ -68,14 +73,12 @@ Betaflight config.h uses `GYRO_1_SPI_INSTANCE` and `SPI1`. The converter transla
 ## SPI pin naming
 
 Betaflight config.h uses `SPIn_SDI_PIN` / `SPIn_SDO_PIN` (MISO/MOSI in newer naming).
-EmuFlight uses `SPIn_MISO_PIN` / `SPIn_MOSI_PIN`.
-The converter translates these automatically.
+EmuFlight uses the same `SPIn_SDI_PIN` / `SPIn_SDO_PIN` names; the converter copies them.
 
 ## Output files
 
 | File | Description |
 |------|-------------|
-| `TARGETNAME/target.mk` | Build system: MCU target group, VCP/flash features, driver sources |
 | `TARGETNAME/target.h` | All `#define` pin/feature definitions |
 | `TARGETNAME/resources/config.h` | Downloaded Betaflight config (reference) |
 | `TARGETNAME/resources/open-items.txt` | Defines to complete or verify by hand (written only when non-empty) |
@@ -84,7 +87,10 @@ The converter translates these automatically.
 
 - Dual-gyro targets: GYRO_1/GYRO_2 pin assignments may need validation; quad-gyro targets (e.g. STELLARH7DEV) require post-convert manual reduction to the one EmuFlight-supported gyro
 - DMA options are copied from the reference; check each DMA stream for collisions after conversion
-- SPI RX (ELRS, FrSky): partially automated, manual completion needed
+- SPI RX ExpressLRS: the converter renames the reset and busy pins to `RX_EXPRESSLRS_SPI_RESET_PIN` / `RX_EXPRESSLRS_SPI_BUSY_PIN`, copies `RX_EXPRESSLRS_TIMER_INSTANCE` and drops the bare `RX_SPI_CS/EXTI/BIND/LED` names. An open item reminds you to map one pin of the receiver timer so its clock is enabled.
+- SPI RX FrSky and FlySky: partially automated, manual completion needed
+- A forced run deletes a stale `target.mk` in the output folder.
+- A pad shared by a chip select, interrupt, ADC, beeper, reset or busy define and another role is listed as an open item; verify it against the board before keeping it (the reference config can carry a wrong pin)
 - VTX RTC6705: skipped entirely, add manually if needed
 - GPS: skipped
 - Some rare peripheral combinations not accounted for
