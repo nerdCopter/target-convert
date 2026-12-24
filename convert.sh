@@ -149,7 +149,6 @@ echo "config.h: ${config}"
 # Detect MCU family
 mcu=$(grep -m1 'FC_TARGET_MCU' "$config" | awk '{print $3}')
 echo "MCU: ${mcu}"
-mkFile="${dest}/target.mk"
 hFile="${dest}/target.h"
 openItems="${resources}/open-items.txt"
 : > "${openItems}"
@@ -157,6 +156,17 @@ openItems="${resources}/open-items.txt"
 # open items are kept out of the target files; one line per item
 notice () {
     echo "$1" >> "${openItems}"
+}
+
+# value of the first "#define NAME VALUE" line of the reference; different values on several lines are an open item
+cfg_value () {
+    local vals
+    vals=$(awk -v n="$1" '$0 ~ "^[[:space:]]*#[[:space:]]*define[[:space:]]+" n "([[:space:]]|$)" {
+        sub("^[[:space:]]*#[[:space:]]*define[[:space:]]+" n "[[:space:]]*", ""); split($0, a, /[ \t]+/); print a[1] }' "$config")
+    if [[ $(printf '%s\n' "$vals" | sort -u | grep -c .) -gt 1 ]]; then
+        notice "$1 has different values in config.h (${vals//$'\n'/ }); the first is used."
+    fi
+    printf '%s' "${vals%%$'\n'*}"
 }
 
 function translate () {
@@ -169,119 +179,28 @@ function translate () {
     fi
 }
 
-# create target.mk file
-echo "building ${mkFile}"
+# MCU groups EmuFlight master builds: STM32 F405, F411, F446, F7X2, F745, H723, H725, H730, H743, H750 and AT32F435G/M.
+# TARGET_BOARD_IDENTIFIER is left to common_defaults_post.h, which sets the MCU generic ID.
 
-# setup STM32 type
-# BF:
-# STM32F405
-# STM32F411
-# STM32F411DISCOVERY
-# STM32F411SX1280
-# STM32F4DISCOVERY
-# STM32F745
-# STM32F7X2 (aka STM32F722)
-# STM32G47X
-# STM32H723
-# STM32H730
-# STM32H743
-# STM32H750
-# to Emu:
-# F3_TARGETS
-# F405_TARGETS
-# F411_TARGETS
-# F446_TARGETS
-# F7X2RE_TARGETS
-# F7X5XG_TARGETS
-# F7X6XG_TARGETS
-
-# strictly notes / from inav
-# F4_TARGETS      = $(F405_TARGETS) $(F411_TARGETS) $(F446_TARGETS)
-# F7_TARGETS      = $(F7X2RE_TARGETS) $(F7X5XE_TARGETS) $(F7X5XG_TARGETS) $(F7X5XI_TARGETS) $(F7X6XG_TARGETS)
-
-# strictly notes / from brainfpv
-# 128K_TARGETS  = $(F1_TARGETS)
-# 256K_TARGETS  = $(F3_TARGETS)
-# 512K_TARGETS  = $(F411_TARGETS) $(F7X2RE_TARGETS) $(F7X5XE_TARGETS) $(F446_TARGETS)
-# 1024K_TARGETS = $(F405_TARGETS) $(F7X5XG_TARGETS) $(F7X6XG_TARGETS)
-# 2048K_TARGETS = $(F7X5XI_TARGETS)
-
-# BF 4.5 generic TARGET_BOARD_IDENTIFIER ##
-# AT32F435G #define TARGET_BOARD_IDENTIFIER "A435"
-# AT32F435M #define TARGET_BOARD_IDENTIFIER "A435"
-# STM32F405 #define TARGET_BOARD_IDENTIFIER "S405"
-# STM32F411 #define TARGET_BOARD_IDENTIFIER "S411"
-# STM32F446 #define TARGET_BOARD_IDENTIFIER "S446"
-# STM32F745 #define TARGET_BOARD_IDENTIFIER "S745"
-# STM32F7X2 (aka STM32F722) #define TARGET_BOARD_IDENTIFIER "S7X2"
-# STM32G47X #define TARGET_BOARD_IDENTIFIER "SG47"
-# STM32H723 #define TARGET_BOARD_IDENTIFIER "SH72"
-# STM32H725 #define TARGET_BOARD_IDENTIFIER "SH72"
-# STM32H730 #define TARGET_BOARD_IDENTIFIER "S730"
-# STM32H743 #define TARGET_BOARD_IDENTIFIER "SH74"
-# STM32H750 #define TARGET_BOARD_IDENTIFIER "S750"
-
-if grep -q STM32F405 "$config"; then
-    echo 'F405_TARGETS   += $(TARGET)' > "${mkFile}"
-    TBID="S405"
-elif grep -q STM32F411 "$config"; then
-    echo 'F411_TARGETS   += $(TARGET)' > "${mkFile}"
-    TBID="S411"
-elif grep -q STM32F446 "$config"; then
-    echo 'F446_TARGETS   += $(TARGET)' > "${mkFile}"
-    TBID="S446"
-elif grep -q -E 'STM32F7X2|STM32F722' "$config"; then
-    echo 'F7X2RE_TARGETS += $(TARGET)' > "${mkFile}"
-    TBID="S7X2"
-elif grep -q STM32F745 "$config"; then
-    echo 'F7X5XG_TARGETS += $(TARGET)' > "${mkFile}"
-    TBID="S745"
-elif grep -q -E 'STM32H723|STM32H725' "$config"; then
-    echo 'H723_TARGETS   += $(TARGET)' > "${mkFile}"
-    TBID="SH72"
-elif grep -q STM32H730 "$config"; then
-    echo 'H730_TARGETS   += $(TARGET)' > "${mkFile}"
-    TBID="S730"
-elif grep -q STM32H743 "$config"; then
-    echo 'H743_TARGETS   += $(TARGET)' > "${mkFile}"
-    TBID="SH74"
-elif grep -q STM32H750 "$config"; then
-    echo 'H750_TARGETS   += $(TARGET)' > "${mkFile}"
-    TBID="S750"
-else
-    echo ' - not an STM32F4, F7, or H7.'
+case "${mcu}" in
+    STM32F405|STM32F411|STM32F446|STM32F7X2|STM32F722|STM32F745|STM32H723|STM32H725|STM32H730|STM32H743|STM32H750|AT32F435G|AT32F435M)
+        supported=yes
+        ;;
+    *)
+        supported=no
+        ;;
+esac
+if [[ "${supported}" != yes ]]; then
+    echo ' - not an STM32F4, F7, H7 or AT32F435 config.'
     echo ' - aborting.'
     abort_cleanup
     exit 1
 fi
 
 # --force: drop stale generated files of earlier runs now that the config and MCU are valid
-rm -f "${dest}/target.c" "${resources}/timers.txt"
+rm -f "${dest}/target.c" "${dest}/target.mk" "${resources}/timers.txt"
 
-# enable flash and drivers
-FEATURES='FEATURES       += VCP '
-if grep -q 'USE_SDCARD' "$config"; then
-    if grep -q -E 'USE_SDCARD_SPI|SDCARD_SPI_INSTANCE|SDCARD_SPI_CS_PIN' "$config"; then
-        FEATURES+='SDCARD'
-    else
-        FEATURES+='SDIO'
-    fi
-fi
-if grep -q 'USE_FLASH' "$config" || grep -q 'FLASH_CS_PIN' "$config"; then
-    if [[ $FEATURES == *'SDCARD'* || $FEATURES == *'SDIO'* ]]; then
-        FEATURES+=' ONBOARDFLASH'
-    else
-        FEATURES+='ONBOARDFLASH'
-    fi
-fi
-if [[ $FEATURES == 'FEATURES       += VCP ' ]]; then
-    # No flash or sdcard detected; default to ONBOARDFLASH
-    FEATURES+='ONBOARDFLASH'
-fi
-echo "${FEATURES}" >> "${mkFile}"
-echo '' >> "${mkFile}"
 
-echo 'TARGET_SRC = \' >> "${mkFile}"
 
 # gyros
 
@@ -323,34 +242,8 @@ echo 'TARGET_SRC = \' >> "${mkFile}"
 # drivers/accgyro_legacy/accgyro_lsm303dlhc.c \
 
 echo 'adding drivers'
-translate USE_GYRO_SPI_MPU6000 "${config}" 'drivers/accgyro/accgyro_spi_mpu6000.c \' "${mkFile}"
-translate USE_GYRO_SPI_MPU6500 "${config}" 'drivers/accgyro/accgyro_mpu6500.c \' "${mkFile}"
-translate USE_GYRO_SPI_MPU6500 "${config}" 'drivers/accgyro/accgyro_spi_mpu6500.c \' "${mkFile}"
-translate USE_GYRO_SPI_MPU9250 "${config}" 'drivers/accgyro/accgyro_spi_mpu9250.c \' "${mkFile}"
-translate USE_GYRO_SPI_ICM20689 "${config}" 'drivers/accgyro/accgyro_spi_icm20689.c \' "${mkFile}"
-translate USE_GYRO_SPI_ICM20601 "${config}" 'drivers/accgyro/accgyro_spi_mpu6500.c \' "${mkFile}" #ICM20601 is detected via MPU6500 drivers
-translate USE_GYRO_SPI_ICM20602 "${config}" 'drivers/accgyro/accgyro_spi_mpu6500.c \' "${mkFile}" #ICM20602 is detected via MPU6500 drivers
-translate USE_ACC_SPI_ICM426 "${config}" 'drivers/accgyro/accgyro_spi_icm426xx.c \' "${mkFile}"
-translate USE_ACCGYRO_BMI270 "${config}" 'drivers/accgyro/accgyro_spi_bmi270.c \' "${mkFile}"
 # skipping legacy, skipping 6050, skipping non-supported
 
-
-# FrSky SPI
-if grep -q RX_SPI_FRSKY "$config" ; then
-    echo 'drivers/rx/rx_cc2500.c \' >> "${mkFile}"
-    echo 'rx/cc2500_common.c \' >> "${mkFile}"
-    echo 'rx/cc2500_frsky_shared.c \' >> "${mkFile}"
-    echo 'rx/cc2500_frsky_d.c \' >> "${mkFile}"
-    echo 'rx/cc2500_frsky_x.c \' >> "${mkFile}"
-    echo 'rx/cc2500_redpine.c \' >> "${mkFile}"
-    echo 'rx/cc2500_sfhss.c \' >> "${mkFile}"
-fi
-
-# FlySky SPI
-if grep -q RX_SPI_A7105_FLYSKY_2A "$config" ; then
-    echo 'drivers/rx/rx_a7105.c \' >> "${mkFile}"
-    echo 'rx/flysky.c \' >> "${mkFile}"
-fi
 
 # barometers
 
@@ -387,16 +280,6 @@ fi
 # drivers/barometer/barometer_ms5611.c
 # drivers/barometer/barometer_qmp6988.c
 
-translate USE_BARO_BMP085 "${config}" 'drivers/barometer/barometer_bmp085.c \' "${mkFile}"
-translate USE_BARO_BMP280 "${config}" 'drivers/barometer/barometer_bmp280.c \' "${mkFile}"
-translate USE_BARO_SPI_BMP280 "${config}" 'drivers/barometer/barometer_bmp280.c \' "${mkFile}"
-translate USE_BARO_DPS310 "${config}" 'drivers/barometer/barometer_dps310.c \' "${mkFile}"
-translate USE_BARO_SPI_DPS310 "${config}" 'drivers/barometer/barometer_dps310.c \' "${mkFile}"
-translate USE_BARO_LPS "${config}" 'drivers/barometer/barometer_lps.c \' "${mkFile}"
-translate USE_BARO_SPI_LPS "${config}" 'drivers/barometer/barometer_lps.c \' "${mkFile}"
-translate USE_BARO_MS5611 "${config}" 'drivers/barometer/barometer_ms5611.c \' "${mkFile}"
-translate USE_BARO_SPI_MS5611 "${config}" 'drivers/barometer/barometer_ms5611.c \' "${mkFile}"
-translate USE_BARO_QMP6988 "${config}" 'drivers/barometer/barometer_qmp6988.c \' "${mkFile}"
 # skipping non-supported
 
 # emuflight src/main/target
@@ -407,41 +290,17 @@ translate USE_BARO_QMP6988 "${config}" 'drivers/barometer/barometer_qmp6988.c \'
 # drivers/compass/compass_qmc5883l.c \
 
 # commenting out individual MAGs in favor of wildcard
-#translate USE_MAG_SPI_AK8963 ${config} 'drivers/compass/compass_ak8963.c \' ${mkFile}
-#translate USE_MAG_HMC5883 ${config} 'drivers/compass/compass_hmc5883l.c \' ${mkFile}
-#translate USE_MAG_QMC5883 ${config} 'drivers/compass/compass_qmc5883l.c \' ${mkFile}
-#translate USE_MAG_LIS3MDL ${config} 'drivers/compass/compass_lis3mdl.c \' ${mkFile}
-if grep -q MAG_ "$config" ; then
-    echo '$(addprefix drivers/compass/,$(notdir $(wildcard $(SRC_DIR)/drivers/compass/*.c))) \' >> "${mkFile}"
-fi
-
 # skipping vtx 6705
-echo 'skipping any VTX RTC6705; please manually modify target.mk if necessary.'
+echo 'skipping any VTX RTC6705; add the RTC6705 defines to target.h by hand if the board has one.'
 # drivers/vtx_rtc6705.c \
 # drivers/vtx_rtc6705_soft_spi.c \
 
 # led_strip and pinio sources are in EmuFlight's common source list; nothing to list per board
 
 # OSD is final driver
-echo 'drivers/max7456.c \' >> "${mkFile}"
 
 # all the baro/mag drivers in case external baro/mag
-# echo 'drivers/barometer/barometer_fake.c \' >> ${mkFile}
-# echo 'drivers/barometer/barometer_bmp085.c \' >> ${mkFile}
-# echo 'drivers/barometer/barometer_bmp280.c \' >> ${mkFile}
-# echo 'drivers/barometer/barometer_lps.c \' >> ${mkFile}
-# echo 'drivers/barometer/barometer_ms5611.c \' >> ${mkFile}
-# echo 'drivers/barometer/barometer_qmp6988.c \' >> ${mkFile}
-# echo 'drivers/compass/compass_fake.c \' >> ${mkFile}
-# echo 'drivers/compass/compass_ak8963.c \' >> ${mkFile}
-# echo 'drivers/compass/compass_ak8975.c \' >> ${mkFile}
-# echo 'drivers/compass/compass_hmc5883l.c \' >> ${mkFile}
-# echo 'drivers/compass/compass_lis3mdl.c \' >> ${mkFile}
-# echo 'drivers/compass/compass_qmc5883l.c \' >> ${mkFile}
 
-echo '' >> "${mkFile}"
-echo "# ${generatedMessage}" >> "${mkFile}"
-echo "# ${generatedSHA}" >> "${mkFile}"
 
 # create target.h file
 echo "building ${hFile}"
@@ -456,8 +315,21 @@ echo '' >> "${hFile}"
 
 grep "BOARD_NAME" "$config" >> "${hFile}"
 grep "MANUFACTURER_ID" "$config" >> "${hFile}"
-echo "#define TARGET_BOARD_IDENTIFIER \"${TBID}\"  // generic ID" >> "${hFile}" #required; this is essentially mcu-type or custom id
-grep "define FC_TARGET_MCU" "$config" | sed 's/$/     \/\/ not used in EmuF/' >> "${hFile}" # not used in EmuF
+# EmuFlight reads the MCU group from this define and names the F722 group STM32F7X2
+grep "define FC_TARGET_MCU" "$config" | sed -E 's/(FC_TARGET_MCU[[:space:]]+)STM32F722/\1STM32F7X2/' >> "${hFile}"
+# common_defaults_post.h has no board identifier for the AT32, H730 and H750 groups (Betaflight generic IDs); the AT32 flash page size is per group
+case "${mcu}" in
+    AT32F435G)
+        echo '#define TARGET_BOARD_IDENTIFIER "A435"' >> "${hFile}"
+        echo '#define FLASH_PAGE_SIZE ((uint32_t)0x0800) // 2K sectors' >> "${hFile}" ;;
+    AT32F435M)
+        echo '#define TARGET_BOARD_IDENTIFIER "A435"' >> "${hFile}"
+        echo '#define FLASH_PAGE_SIZE ((uint32_t)0x1000) // 4K sectors' >> "${hFile}" ;;
+    STM32H730) echo '#define TARGET_BOARD_IDENTIFIER "S730"' >> "${hFile}" ;;
+    STM32H750)
+        echo '#define TARGET_BOARD_IDENTIFIER "S750"' >> "${hFile}"
+        notice 'The H750 has 128 KB of internal flash; the firmware does not fit. Run it from external flash: set FC_VMA_ADDRESS and CONFIG_IN_EXTERNAL_FLASH as the SPRACINGH7NANO target does.' ;;
+esac
 echo '' >> "${hFile}"
 
 # timers: EmuFlight resolves timer and channel at run time from TIMER_PIN_MAPPING; copy it verbatim
@@ -477,7 +349,7 @@ echo "building USE_"
 echo " - reference ./info/USE_.txt"
 # Emit USE_ defines; comment out those with no EmuFlight driver (H7 / BF-4.5 additions)
 grep "define USE_" "$config" | while IFS= read -r line; do
-    if echo "$line" | grep -qE 'USE_(ACCGYRO_(LSM6DSV16X|LSM6DSK320X|LSM6DSO|ICM40609D|ICM42686P|ICM45605|ICM45686|IIM42652|IIM42653)|GYRO_CLKIN)'; then
+    if echo "$line" | grep -qE 'USE_(ACCGYRO_(LSM6DSV16X|LSM6DSK320X|LSM6DSO|ICM40609D|ICM42686P|ICM45605|ICM45686|IIM42652|IIM42653)|GYRO_CLKIN|OCTOSPI(_DEVICE_[0-9]+)?)'; then
         echo "// ${line} // not supported in EmuFlight"
     elif echo "$line" | grep -qE 'USE_ESCSERIAL([[:space:]]|$)'; then
         :  # fleet-wide default in EmuFlight
@@ -486,6 +358,9 @@ grep "define USE_" "$config" | while IFS= read -r line; do
     fi
 done >> "${hFile}"
 translate 'USE_BARO' "$config" '#define USE_BARO' "${hFile}"
+if grep -qE '^[[:space:]]*#[[:space:]]*define[[:space:]]+USE_OCTOSPI' "$config" ; then
+    notice 'OctoSPI flash is not supported by EmuFlight; the USE_OCTOSPI defines are commented out in target.h.'
+fi
 echo '' >> "${hFile}"
 
 echo '#define USE_VCP' >> "${hFile}"
@@ -535,8 +410,8 @@ do
     translate "SPI${i}_" "$config" "#define USE_SPI_DEVICE_${i}" "${hFile}"
     grep SPI${i}_SCK_PIN "$config" >> "${hFile}"
     grep -E "^[[:space:]]*#[[:space:]]*define[[:space:]]+SPI${i}_(TX|RX)_DMA_OPT[[:space:]]" "$config" >> "${hFile}"
-    translate SPI${i}_SDI_PIN "$config" "#define SPI${i}_MISO_PIN        $(grep SPI${i}_SDI_PIN "$config" | awk '{print $3}')" "${hFile}"
-    translate SPI${i}_SDO_PIN "$config" "#define SPI${i}_MOSI_PIN        $(grep SPI${i}_SDO_PIN "$config" | awk '{print $3}')" "${hFile}"
+    v=$(cfg_value "SPI${i}_SDI_PIN"); [[ -n "$v" ]] && echo "#define SPI${i}_SDI_PIN        ${v}" >> "${hFile}"
+    v=$(cfg_value "SPI${i}_SDO_PIN"); [[ -n "$v" ]] && echo "#define SPI${i}_SDO_PIN        ${v}" >> "${hFile}"
 done
 echo '' >> "${hFile}"
 
@@ -563,9 +438,9 @@ if grep -q SPI_MPU "$config" ; then
     echo '' >> "${hFile}"
 fi
 
-G1_csPin=$(grep -w GYRO_1_CS_PIN "$config" | awk -F' ' '{print $3}')
-G1_extiPin=$(grep -w GYRO_1_EXTI_PIN "$config" | awk -F' ' '{print $3}')
-G1_spi=$(grep -w GYRO_1_SPI_INSTANCE "$config" | awk -F' ' '{print $3}' | sed 's/^SPI\([1-6]\)$/SPIDEV_\1/')
+G1_csPin=$(cfg_value GYRO_1_CS_PIN)
+G1_extiPin=$(cfg_value GYRO_1_EXTI_PIN)
+G1_spi=$(cfg_value GYRO_1_SPI_INSTANCE | sed 's/^SPI\([1-6]\)$/SPIDEV_\1/')
 
 if ! grep -q "GYRO_2_" "$config" ; then
     if grep -q GYRO_1_EXTI_PIN "$config" ; then
@@ -577,11 +452,8 @@ if ! grep -q "GYRO_2_" "$config" ; then
     fi
 fi
 
-if grep -q -w GYRO_1_ALIGN "$config" ; then
-    G1_align=$(grep -w GYRO_1_ALIGN "$config" | awk -F' ' '{print $3}')
-else
-    G1_align='CW0_DEG' # default
-fi
+G1_align=$(cfg_value GYRO_1_ALIGN)
+[[ -z "$G1_align" ]] && G1_align='CW0_DEG' # default
 if grep -q "GYRO_2_" "$config" ; then # only define GYRO_1 when GYRO_2 exists; will otherwise define actual GYRO
     echo "#define ACC_1_ALIGN          ${G1_align}" >> "${hFile}"
     echo "#define GYRO_1_ALIGN         ${G1_align}" >> "${hFile}"
@@ -598,13 +470,10 @@ if grep -q "GYRO_2_" "$config" ; then
     echo '' >> "${hFile}"
 fi
 if grep -q "GYRO_2_" "$config" ; then
-    translate "DEFAULT_GYRO_TO_USE"  "$config" "#define GYRO_CONFIG_USE_GYRO_DEFAULT $(grep "DEFAULT_GYRO_TO_USE" "$config" | awk '{print $3}')" "${hFile}"
+    v=$(cfg_value DEFAULT_GYRO_TO_USE); [[ -n "$v" ]] && echo "#define GYRO_CONFIG_USE_GYRO_DEFAULT $v" >> "${hFile}"
 fi
-if grep -q -w GYRO_2_ALIGN "$config" ; then
-    G2_align=$(grep -w GYRO_2_ALIGN "$config" | awk -F' ' '{print $3}')
-elif grep -q GYRO_2 "$config" ; then
-    G2_align='CW0_DEG' # default
-fi
+G2_align=$(cfg_value GYRO_2_ALIGN)
+[[ -z "$G2_align" ]] && G2_align='CW0_DEG' # default
 if grep -q "GYRO_2_" "$config" ; then
     echo "#define ACC_2_ALIGN          ${G2_align}" >> "${hFile}"
     echo "#define GYRO_2_ALIGN         ${G2_align}" >> "${hFile}"
@@ -820,8 +689,6 @@ if grep -q 'RX_SPI_' "$config" ; then
     grep 'RX_CC2500_SPI_'  "$config" >> "${hFile}"
     sed -i 's/RX_SPI_CC2500_/RX_CC2500_SPI_/g' "${hFile}" #translate the transposed defines
 
-    translate 'RX_SPI_BIND_PIN' "$config" "#define BINDPLUG_PIN $(grep 'RX_SPI_BIND_PIN' "$config" | awk -F' ' '{print $3}' )" "${hFile}"
-
     grep 'USE_RX_FRSKY_SPI_TELEMETRY' "$config" >> "${hFile}"
     grep 'USE_TELEMETRY_FRSKY_HUB' "$config" >> "${hFile}"
     grep 'RX_FRSKY_SPI_LED_PIN_INVERTED' "$config" >> "${hFile}"
@@ -831,7 +698,14 @@ if grep -q 'RX_SPI_' "$config" ; then
         echo '#define RX_SPI_DEFAULT_PROTOCOL RX_SPI_A7105_FLYSKY_2A' >> "${hFile}"
     fi
 
-    echo 'skipping some SPI based RX. please define all RX_SPI_ manually; too complex for automation; ELRS not supported by EmuFlight.'
+    if grep -q 'RX_SPI_EXPRESSLRS' "$config" ; then
+        # EmuFlight names the ExpressLRS pins RX_EXPRESSLRS_SPI_*_PIN and does not use the bare RX_SPI_CS/EXTI/BIND/LED names
+        sed -i -E 's/\bRX_SPI_EXPRESSLRS_(RESET|BUSY)_PIN\b/RX_EXPRESSLRS_SPI_\1_PIN/; /^[[:space:]]*#[[:space:]]*define[[:space:]]+RX_SPI_(CS|EXTI|BIND|LED)([[:space:]]|$)/d' "${hFile}"
+        grep 'RX_EXPRESSLRS_TIMER_INSTANCE' "$config" >> "${hFile}"
+        notice 'ExpressLRS: the receiver timer needs its clock enabled; map one pin of RX_EXPRESSLRS_TIMER_INSTANCE in TIMER_PIN_MAPPING (spare entry, dmaopt -1) when no motor, LED or PPM pad uses that timer.'
+    fi
+
+    echo 'skipping other SPI based RX (CC2500 and A7105 need hand-made defines).'
     echo '' >> "${hFile}"
 else
     featureRX='FEATURE_RX_SERIAL'
@@ -863,8 +737,8 @@ echo ' - BARO/MAG likely incomplete - please inspect and rectify.'
 grep BARO_CS_PIN "$config" >> "${hFile}"
 grep BARO_SPI_INSTANCE "$config" >> "${hFile}"
 if grep -q USE_BARO_.*BMP280 "$config" && grep -q BARO_CS_PIN "$config" ; then
-    BARO_CS=$(grep -w BARO_CS_PIN "$config" | awk -F' ' '{print $3}')
-    BARO_SPI=$(grep -w BARO_SPI_INSTANCE "$config" | awk -F' ' '{print $3}')
+    BARO_CS=$(cfg_value BARO_CS_PIN)
+    BARO_SPI=$(cfg_value BARO_SPI_INSTANCE)
     echo "#define BMP280_CS_PIN       ${BARO_CS}" >> "${hFile}"
     echo "#define BMP280_SPI_INSTANCE ${BARO_SPI}" >> "${hFile}"
 fi
@@ -887,9 +761,8 @@ fi
 #AK8963_SPI_INSTANCE
 #AK8963_CS_PIN
 
-if grep -q -w MAG_ALIGN "$config" ; then
-    MAG_align=$(grep -w MAG_ALIGN "$config" | awk -F' ' '{print $3}')
-elif grep -q USE_MAG "$config" ; then
+MAG_align=$(cfg_value MAG_ALIGN)
+if [[ -z "$MAG_align" ]] && grep -q USE_MAG "$config" ; then
     MAG_align='CW0_DEG' # default
 fi
 #if [[ $(grep USE_MAG $config) ]] ; then
@@ -897,8 +770,8 @@ fi
 #fi
 if grep -q USE_MAG_SPI_AK8963 "$config" ; then
     echo '#define USE_SPI_MAG' >> "${hFile}"
-    translate "MAG_CS_PIN" "$config" "#define AK8963_CS_PIN $(grep -w MAG_CS_PIN "$config" | awk -F' ' '{print $3}')" "${hFile}"
-    translate "MAG_SPI_INSTANCE" "$config" "#define AK8963_SPI_INSTANCE $(grep -w MAG_SPI_INSTANCE "$config" | awk -F' ' '{print $3}')" "${hFile}"
+    v=$(cfg_value MAG_CS_PIN); [[ -n "$v" ]] && echo "#define AK8963_CS_PIN $v" >> "${hFile}"
+    v=$(cfg_value MAG_SPI_INSTANCE); [[ -n "$v" ]] && echo "#define AK8963_SPI_INSTANCE $v" >> "${hFile}"
     echo "#define MAG_AK8963_ALIGN   ${MAG_align}" >> "${hFile}"
 fi
 if grep -q USE_MAG_HMC5883 "$config" ; then
@@ -912,7 +785,10 @@ fi
 
 #I2C
 #grep MAG_I2C_INSTANCE $config >> ${hFile} # purge as it will be duplicated by grep I2CDEV_${i}
-translate 'I2C' "$config" '#define USE_I2C' "${hFile}"
+translate 'I2C[1-4]_' "$config" '#define USE_I2C' "${hFile}"
+if grep -qE '^[[:space:]]*#[[:space:]]*define[[:space:]]+[A-Z0-9_]*I2C[A-Z0-9_]*([[:space:]]|$)' "$config" && ! grep -qE '^[[:space:]]*#[[:space:]]*define[[:space:]]+I2C[1-4]_(SCL|SDA)_PIN([[:space:]]|$)' "$config" ; then
+    notice 'config.h names an I2C bus but defines no I2Cn_SCL_PIN or I2Cn_SDA_PIN; no I2C device or pin defines are written. Add USE_I2C_DEVICE_n and the pins by hand if the board needs them.'
+fi
 translate 'USE_I2C[0-4]_PULLUP' "$config" '#define USE_I2C_PULLUP' "${hFile}"
 for i in {1..4}
 do
@@ -923,8 +799,8 @@ do
     grep I2CDEV_${i} "$config" >> "${hFile}" # duplicates MAG_I2C_INSTANCE
     translate "USE_I2C${i}_PULLUP ON" "$config" "#define I2C${i}_PULLUP true" "${hFile}"
     translate "I2C${i}_OVERCLOCK ON" "$config" "#define I2C${i}_OVERCLOCK true" "${hFile}"
-    translate "I2C${i}_SCL_PIN" "$config" "#define I2C${i}_SCL $(grep "I2C${i}_SCL_PIN" "$config" | awk '{print          $3}')" "${hFile}"
-    translate "I2C${i}_SDA_PIN" "$config" "#define I2C${i}_SDA $(grep "I2C${i}_SDA_PIN" "$config" | awk '{print          $3}')" "${hFile}"
+    v=$(cfg_value "I2C${i}_SCL_PIN"); [[ -n "$v" ]] && echo "#define I2C${i}_SCL_PIN $v" >> "${hFile}"
+    v=$(cfg_value "I2C${i}_SDA_PIN"); [[ -n "$v" ]] && echo "#define I2C${i}_SDA_PIN $v" >> "${hFile}"
 done
 echo '' >> "${hFile}"
 
@@ -948,6 +824,7 @@ if grep -q USE_SDCARD "$config" ; then
         notice 'SDCARD_SPI_*_CLOCK_DIVIDER values are defaults; validate on hardware (full speed: 2, 4, 8; initialization: 128, 256).'
     else
         echo "#define USE_SDCARD_SDIO" >> "${hFile}"
+        grep -E '^[[:space:]]*#[[:space:]]*define[[:space:]]+SDIO_(CK|CMD|D[0-3])_PIN([[:space:]]|$)|^[[:space:]]*#[[:space:]]*define[[:space:]]+SDIO_(DEVICE|USE_4BIT|CLOCK_DIV)([[:space:]]|$)' "$config" >> "${hFile}"
         if [[ "$mcu" != STM32H7* ]]; then
             notice 'SDIO: define SDIO_DMA DMAx_StreamX in target.h and verify it.'
         fi
@@ -972,15 +849,15 @@ fi
 ## adc, default voltage/current, scale
 echo "building ADC"
 translate 'ADC' "$config" '#define USE_ADC' "${hFile}"
-translate "ADC_VBAT_PIN" "$config" "#define VBAT_ADC_PIN $(grep "ADC_VBAT_PIN" "$config" | awk '{print          $3}')" "${hFile}"
-translate "ADC_CURR_PIN" "$config" "#define CURRENT_METER_ADC_PIN $(grep "ADC_CURR_PIN" "$config" | awk '{print          $3}')" "${hFile}"
-translate "ADC_RSSI_PIN" "$config" "#define RSSI_ADC_PIN $(grep "ADC_RSSI_PIN" "$config" | awk '{print          $3}')" "${hFile}"
+v=$(cfg_value ADC_VBAT_PIN); [[ -n "$v" ]] && echo "#define VBAT_ADC_PIN $v" >> "${hFile}"
+v=$(cfg_value ADC_CURR_PIN); [[ -n "$v" ]] && echo "#define CURRENT_METER_ADC_PIN $v" >> "${hFile}"
+v=$(cfg_value ADC_RSSI_PIN); [[ -n "$v" ]] && echo "#define RSSI_ADC_PIN $v" >> "${hFile}"
 grep "ADC[[:digit:]]_DMA_OPT" "$config" >> "${hFile}"
 grep "DEFAULT_VOLTAGE_METER_SOURCE" "$config" >> "${hFile}"
-scale=$(grep "DEFAULT_VOLTAGE_METER_SCALE" "$config" | awk '{print $3}')
+scale=$(cfg_value DEFAULT_VOLTAGE_METER_SCALE)
 [[ -n "$scale" ]] && echo "#define DEFAULT_VOLTAGE_METER_SCALE $scale" >> "${hFile}"
 grep "DEFAULT_CURRENT_METER_SOURCE" "$config" >> "${hFile}"
-curscale=$(grep "DEFAULT_CURRENT_METER_SCALE" "$config" | awk '{print $3}')
+curscale=$(cfg_value DEFAULT_CURRENT_METER_SCALE)
 [[ -n "$curscale" ]] && echo "#define DEFAULT_CURRENT_METER_SCALE $curscale" >> "${hFile}"
 grep ADC_INSTANCE "$config" >> "${hFile}"
 echo '' >> "${hFile}"
@@ -997,7 +874,7 @@ fi
 ## esc serial timer
 echo "building ESC"
 if grep -q ESCSERIAL "$config" ; then
-    translate "ESCSERIAL_PIN" "$config" "#define ESCSERIAL_TIMER_TX_PIN $(grep "ESCSERIAL_PIN" "$config" | awk '{print          $3}')" "${hFile}"
+    v=$(cfg_value ESCSERIAL_PIN); [[ -n "$v" ]] && echo "#define ESCSERIAL_TIMER_TX_PIN $v" >> "${hFile}"
     echo '' >> "${hFile}"
 fi
 
@@ -1028,18 +905,53 @@ echo "#define DEFAULT_RX_FEATURE     ${featureRX}" >> "${hFile}"
 echo '' >> "${hFile}"
 
 
+# a pin define whose value is a name (SPI1_NSS_PIN, PERIPH_12V_EN) needs the reference's define of that name
+for _ in 1 2 3; do
+    added=0
+    for pinAlias in $(awk '/^[ \t]*#[ \t]*define[ \t]+[A-Z0-9_]+_PIN[ \t]+[A-Z][A-Z0-9_]*[ \t]*(\/\/.*)?$/ { print $3 }' "${hFile}" | grep -vE '^(NONE|P[A-K][0-9]+)$' | LC_ALL=C sort -u); do
+        grep -qE "^[[:space:]]*#[[:space:]]*define[[:space:]]+${pinAlias}([[:space:]]|\$)" "${hFile}" && continue
+        v=$(cfg_value "${pinAlias}")
+        if [[ -n "$v" ]]; then echo "#define ${pinAlias} ${v}" >> "${hFile}"; added=1; fi
+    done
+    [[ $added -eq 0 ]] && break
+done
+
 echo 'cleaning files'
 sed '/"TODO"/d' -i "${hFile}"
 # deduplicate, but skip empty lines and the verbatim TIMER_PIN_MAPPING block
 awk -i inplace '/^[[:space:]]*#[[:space:]]*define[[:space:]]+TIMER_PIN_MAPPING([[:space:]]|$)/ { m = 1 }
     m { print; if ($0 !~ /\\[[:space:]]*$/) m = 0; next }
     !(NF && seen[$0]++)' "${hFile}"
-awk -i inplace '!(NF && seen[$0]++)' "${mkFile}" # deduplicate, but skip empty lines
 
 # a TIMER_PIN_MAP row naming an undefined macro breaks the build; check the final file
 for tok in $(echo "${timerMap}" | grep -oE 'TIMER_PIN_MAP[[:space:]]*\([^,]*,[^,]*,' | awk -F, '{gsub(/[[:space:]]/, "", $2); print $2}' | grep -vE '^P[A-K][0-9]+$' | sort -u); do
     grep -qE "^[[:space:]]*#[[:space:]]*define[[:space:]]+${tok}[[:space:]]" "${hFile}" || notice "TIMER_PIN_MAPPING names ${tok}, which target.h does not define."
 done
+
+# EmuFlight reads GYRO_2_SPI_BUS for a dual gyro
+if grep -qE '^[[:space:]]*#[[:space:]]*define[[:space:]]+USE_DUAL_GYRO([[:space:]]|$)' "${hFile}" && ! grep -qE '^[[:space:]]*#[[:space:]]*define[[:space:]]+GYRO_2_SPI_BUS[[:space:]]' "${hFile}" ; then
+    notice 'USE_DUAL_GYRO is defined without GYRO_2_SPI_BUS; config.h has no GYRO_2_SPI_INSTANCE. Add the second gyro bus by hand.'
+fi
+# EmuFlight needs a chip select pin for the SPI receiver and pin and bus defines for the AK8963 magnetometer
+if grep -qE '^[[:space:]]*#[[:space:]]*define[[:space:]]+USE_RX_SPI([[:space:]]|$)' "${hFile}" && ! grep -qE '^[[:space:]]*#[[:space:]]*define[[:space:]]+(RX_SPI_CS_PIN|USE_RX_SOFTSPI)([[:space:]]|$)' "${hFile}" ; then
+    notice 'USE_RX_SPI is defined without RX_SPI_CS_PIN; EmuFlight needs the receiver chip select pin. Add it by hand.'
+fi
+if grep -qE '^[[:space:]]*#[[:space:]]*define[[:space:]]+USE_MAG_SPI_AK8963([[:space:]]|$)' "${hFile}" && { ! grep -qE '^[[:space:]]*#[[:space:]]*define[[:space:]]+AK8963_CS_PIN[[:space:]]' "${hFile}" || ! grep -qE '^[[:space:]]*#[[:space:]]*define[[:space:]]+AK8963_SPI_INSTANCE[[:space:]]' "${hFile}" ; } ; then
+    notice 'USE_MAG_SPI_AK8963 is defined without AK8963_CS_PIN or AK8963_SPI_INSTANCE; add both by hand.'
+fi
+
+# a pad named by a chip select, interrupt, ADC or beeper define and by another role needs a hand check
+conflicts=$(awk '/^[[:space:]]*#[[:space:]]*define[[:space:]]+([A-Z0-9_]+_PIN|MPU_INT_EXTI)[[:space:]]+P[A-K][0-9]+/ {
+        role = $2
+        if (role ~ /^(MPU|ICM|BMI|LSM|GYRO)[A-Z0-9_]*_CS_PIN$/) role = "GYRO_CS_PIN"
+        else if (role ~ /^(BARO|BMP|DPS|LPS|MS5611|QMP)[A-Z0-9_]*_CS_PIN$/) role = "BARO_CS_PIN"
+        else if (role == "MPU_INT_EXTI") role = "GYRO_1_EXTI_PIN"
+        if (!((($3) SUBSEP role) in seen)) { seen[$3, role] = 1; names[$3] = names[$3] " " role }
+    }
+    END { for (p in names) { n = split(names[p], a, " "); if (n > 1 && names[p] ~ /(_CS_PIN|_EXTI_PIN|ADC_PIN|BEEPER_PIN|_BUSY_PIN|_RESET_PIN)/) print p ":" names[p] } }' "${hFile}" | sort)
+while IFS= read -r line; do
+    [[ -n "${line}" ]] && notice "pad shared by several roles, check the board before keeping it: ${line}"
+done <<< "${conflicts}"
 
 echo ''
 echo 'Task finished. No guarantees; Definitions are likely incomplete.'
