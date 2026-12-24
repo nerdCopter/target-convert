@@ -141,8 +141,8 @@
 #define USE_I2C_DEVICE_2
 #define I2C_DEVICE_2      (I2CDEV_2)
 #define MAG_I2C_INSTANCE I2CDEV_2
-#define I2C2_SCL PB10
-#define I2C2_SDA PB11
+#define I2C2_SCL_PIN PB10
+#define I2C2_SDA_PIN PB11
 
 #define FLASH_CS_PIN         PC8
 #define FLASH_SPI_INSTANCE SPI3

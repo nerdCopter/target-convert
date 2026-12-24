@@ -50,10 +50,22 @@ SUPPORTED_MCU = {
     "AT32F435G", "AT32F435M",
 }
 
+# Defines EmuFlight needs per MCU group but does not default: the board identifier of the AT32 and H730/H750
+# groups and the AT32 flash page size.
+GROUP_DEFINES = {
+    "AT32F435G": ['#define TARGET_BOARD_IDENTIFIER "A435"', "#define FLASH_PAGE_SIZE ((uint32_t)0x0800) // 2K sectors"],
+    "AT32F435M": ['#define TARGET_BOARD_IDENTIFIER "A435"', "#define FLASH_PAGE_SIZE ((uint32_t)0x1000) // 4K sectors"],
+    "STM32H730": ['#define TARGET_BOARD_IDENTIFIER "SH73"'],
+    "STM32H750": ['#define TARGET_BOARD_IDENTIFIER "SH75"'],
+}
+GROUP_ID_PLACEHOLDER = {"STM32H730": "SH73", "STM32H750": "SH75"}
+H750_FLASH_NOTE = ("The H750 has 128 KB of internal flash; the firmware does not fit. Run it from external flash: "
+                   "set FC_VMA_ADDRESS and CONFIG_IN_EXTERNAL_FLASH as the SPRACINGH7NANO target does.")
+
 # USE_ defines EmuFlight has no driver for: written as a comment.
 UNSUPPORTED_USE = re.compile(
     r"USE_(ACCGYRO_(LSM6DSV16X|LSM6DSK320X|LSM6DSO|ICM40609D|ICM42686P|ICM45605|ICM45686"
-    r"|IIM42652|IIM42653)|GYRO_CLKIN)")
+    r"|IIM42652|IIM42653)|GYRO_CLKIN|OCTOSPI(_DEVICE_[0-9]+)?)")
 
 # Flash chips: (search pattern, define written)
 NOR_FLASH = [("USE_FLASH_W25Q128FV", "#define USE_FLASH_W25Q128FV"),
@@ -135,6 +147,15 @@ class Converter:
 
     def has(self, pat):
         return bool(self.grep(pat))
+
+    def cfg_value(self, name):
+        """Value of the first '#define NAME VALUE' line; different values on several lines are an open item."""
+        head = re.compile(r"^" + S + r"*#" + S + r"*define" + S + r"+" + re.escape(name) + r"(" + S + r"|$)")
+        strip = re.compile(r"^" + S + r"*#" + S + r"*define" + S + r"+" + re.escape(name) + S + r"*")
+        vals = [re.split(r"[ \t]+", strip.sub("", ln, count=1))[0] for ln in self.cfg if head.search(ln)]
+        if len({v for v in vals if v}) > 1:
+            self.notice(f"{name} has different values in config.h ({' '.join(vals)}); the first is used.")
+        return vals[0] if vals else ""
 
     # -- output helpers -----------------------------------------------------
     def w(self, text=""):
@@ -277,6 +298,13 @@ class Converter:
         copy(grep("MANUFACTURER_ID"))
         for ln in grep("define FC_TARGET_MCU"):
             w(re.sub(r"(FC_TARGET_MCU" + S + r"+)STM32F722", r"\1STM32F7X2", ln, count=1))
+        for line in GROUP_DEFINES.get(mcu, []):
+            w(line)
+        if mcu in GROUP_ID_PLACEHOLDER:
+            self.notice(f'TARGET_BOARD_IDENTIFIER "{GROUP_ID_PLACEHOLDER[mcu]}" is a placeholder: EmuFlight has no default '
+                        f'for the {mcu[5:]} group. Pick a unique 4-character identifier.')
+        if mcu == "STM32H750":
+            self.notice(H750_FLASH_NOTE)
         w()
 
         # timers
@@ -311,6 +339,8 @@ class Converter:
             else:
                 w(ln)
         translate("USE_BARO", "#define USE_BARO")
+        if has(r"^" + S + r"*#" + S + r"*define" + S + r"+USE_OCTOSPI"):
+            self.notice("OctoSPI flash is not supported by EmuFlight; the USE_OCTOSPI defines are commented out in target.h.")
         w()
 
         w("#define USE_VCP")
@@ -350,8 +380,10 @@ class Converter:
             translate(f"SPI{i}_", f"#define USE_SPI_DEVICE_{i}")
             copy(grep(f"SPI{i}_SCK_PIN"))
             copy(grep(r"^" + S + r"*#" + S + r"*define" + S + rf"+SPI{i}_(TX|RX)_DMA_OPT" + S))
-            translate(f"SPI{i}_SDI_PIN", f"#define SPI{i}_SDI_PIN        " + awk3(grep(f"SPI{i}_SDI_PIN")))
-            translate(f"SPI{i}_SDO_PIN", f"#define SPI{i}_SDO_PIN        " + awk3(grep(f"SPI{i}_SDO_PIN")))
+            for pin in ("SDI", "SDO"):
+                v = self.cfg_value(f"SPI{i}_{pin}_PIN")
+                if v:
+                    w(f"#define SPI{i}_{pin}_PIN        {v}")
         w()
 
         # gyro
@@ -367,22 +399,16 @@ class Converter:
             copy(grep("ENSURE_MPU_DATA_READY_IS_LOW"))
             w()
 
-        g1_cs = awk3(self.grepw("GYRO_1_CS_PIN"))
-        g1_exti = awk3(self.grepw("GYRO_1_EXTI_PIN"))
-        g1_spi = "\n".join(re.sub(r"^SPI([1-6])$", r"SPIDEV_\1", v)
-                           for v in awk3(self.grepw("GYRO_1_SPI_INSTANCE")).split("\n"))
-        if g1_spi == "" and not self.grepw("GYRO_1_SPI_INSTANCE"):
-            g1_spi = ""
+        g1_cs = self.cfg_value("GYRO_1_CS_PIN")
+        g1_exti = self.cfg_value("GYRO_1_EXTI_PIN")
+        g1_spi = re.sub(r"^SPI([1-6])$", r"SPIDEV_\1", self.cfg_value("GYRO_1_SPI_INSTANCE"))
 
         if not has("GYRO_2_"):
             if has("GYRO_1_EXTI_PIN"):
                 w(f"#define MPU_INT_EXTI         {g1_exti}")
                 w()
 
-        if self.grepw("GYRO_1_ALIGN"):
-            g1_align = awk3(self.grepw("GYRO_1_ALIGN"))
-        else:
-            g1_align = "CW0_DEG"
+        g1_align = self.cfg_value("GYRO_1_ALIGN") or "CW0_DEG"
 
         def bus_sed(ln):
             ln = ln.replace("_SPI_INSTANCE", "_SPI_BUS", 1)
@@ -398,12 +424,10 @@ class Converter:
             w()
             w("#define USE_DUAL_GYRO")
             w()
-            translate("DEFAULT_GYRO_TO_USE",
-                      "#define GYRO_CONFIG_USE_GYRO_DEFAULT " + awk3(grep("DEFAULT_GYRO_TO_USE")))
-            if self.grepw("GYRO_2_ALIGN"):
-                g2_align = awk3(self.grepw("GYRO_2_ALIGN"))
-            else:
-                g2_align = "CW0_DEG"
+            v = self.cfg_value("DEFAULT_GYRO_TO_USE")
+            if v:
+                w(f"#define GYRO_CONFIG_USE_GYRO_DEFAULT {v}")
+            g2_align = self.cfg_value("GYRO_2_ALIGN") or "CW0_DEG"
             w(f"#define ACC_2_ALIGN          {g2_align}")
             w(f"#define GYRO_2_ALIGN         {g2_align}")
             copy(grep("GYRO_2_CS_PIN"))
@@ -486,18 +510,20 @@ class Converter:
         copy(grep("BARO_CS_PIN"))
         copy(grep("BARO_SPI_INSTANCE"))
         if has("USE_BARO_.*BMP280") and has("BARO_CS_PIN"):
-            w("#define BMP280_CS_PIN       " + awk3(self.grepw("BARO_CS_PIN")))
-            w("#define BMP280_SPI_INSTANCE " + awk3(self.grepw("BARO_SPI_INSTANCE")))
+            w("#define BMP280_CS_PIN       " + self.cfg_value("BARO_CS_PIN"))
+            w("#define BMP280_SPI_INSTANCE " + self.cfg_value("BARO_SPI_INSTANCE"))
 
-        mag_align = ""
-        if self.grepw("MAG_ALIGN"):
-            mag_align = awk3(self.grepw("MAG_ALIGN"))
-        elif has("USE_MAG"):
+        mag_align = self.cfg_value("MAG_ALIGN")
+        if not mag_align and has("USE_MAG"):
             mag_align = "CW0_DEG"
         if has("USE_MAG_SPI_AK8963"):
             w("#define USE_SPI_MAG")
-            translate("MAG_CS_PIN", "#define AK8963_CS_PIN " + awk3(self.grepw("MAG_CS_PIN")))
-            translate("MAG_SPI_INSTANCE", "#define AK8963_SPI_INSTANCE " + awk3(self.grepw("MAG_SPI_INSTANCE")))
+            v = self.cfg_value("MAG_CS_PIN")
+            if v:
+                w(f"#define AK8963_CS_PIN {v}")
+            v = self.cfg_value("MAG_SPI_INSTANCE")
+            if v:
+                w(f"#define AK8963_SPI_INSTANCE {v}")
             w(f"#define MAG_AK8963_ALIGN   {mag_align}")
         if has("USE_MAG_HMC5883"):
             copy(grep("USE_MAG_HMC5883"))
@@ -506,7 +532,12 @@ class Converter:
             copy(grep("USE_MAG_QMC5883"))
             w(f"#define MAG_QMC5883L_ALIGN {mag_align}")
 
-        translate("I2C", "#define USE_I2C")
+        translate("I2C[1-4]_", "#define USE_I2C")
+        named = re.compile(r"^" + S + r"*#" + S + r"*define" + S + r"+[A-Z0-9_]*I2C[A-Z0-9_]*(" + S + r"|$)")
+        pins = re.compile(r"^" + S + r"*#" + S + r"*define" + S + r"+I2C[1-4]_(SCL|SDA)_PIN(" + S + r"|$)")
+        if any(named.search(ln) for ln in self.cfg) and not any(pins.search(ln) for ln in self.cfg):
+            self.notice("config.h names an I2C bus but defines no I2Cn_SCL_PIN or I2Cn_SDA_PIN; USE_I2C is not "
+                        "written. Add USE_I2C, USE_I2C_DEVICE_n and the pins by hand if the board needs them.")
         translate("USE_I2C[0-4]_PULLUP", "#define USE_I2C_PULLUP")
         for i in range(1, 5):
             if has(f"I2C{i}_"):
@@ -515,8 +546,10 @@ class Converter:
             copy(grep(f"I2CDEV_{i}"))
             translate(f"USE_I2C{i}_PULLUP ON", f"#define I2C{i}_PULLUP true")
             translate(f"I2C{i}_OVERCLOCK ON", f"#define I2C{i}_OVERCLOCK true")
-            translate(f"I2C{i}_SCL_PIN", f"#define I2C{i}_SCL " + awk3(grep(f"I2C{i}_SCL_PIN")))
-            translate(f"I2C{i}_SDA_PIN", f"#define I2C{i}_SDA " + awk3(grep(f"I2C{i}_SDA_PIN")))
+            for pin in ("SCL", "SDA"):
+                v = self.cfg_value(f"I2C{i}_{pin}_PIN")
+                if v:
+                    w(f"#define I2C{i}_{pin}_PIN {v}")
         w()
 
         # flash
@@ -559,16 +592,18 @@ class Converter:
         # adc
         print("building ADC")
         translate("ADC", "#define USE_ADC")
-        translate("ADC_VBAT_PIN", "#define VBAT_ADC_PIN " + awk3(grep("ADC_VBAT_PIN")))
-        translate("ADC_CURR_PIN", "#define CURRENT_METER_ADC_PIN " + awk3(grep("ADC_CURR_PIN")))
-        translate("ADC_RSSI_PIN", "#define RSSI_ADC_PIN " + awk3(grep("ADC_RSSI_PIN")))
+        for name, out in (("ADC_VBAT_PIN", "VBAT_ADC_PIN"), ("ADC_CURR_PIN", "CURRENT_METER_ADC_PIN"),
+                          ("ADC_RSSI_PIN", "RSSI_ADC_PIN")):
+            v = self.cfg_value(name)
+            if v:
+                w(f"#define {out} {v}")
         copy(grep("ADC[0-9]_DMA_OPT"))
         copy(grep("DEFAULT_VOLTAGE_METER_SOURCE"))
-        scale = awk3(grep("DEFAULT_VOLTAGE_METER_SCALE"))
+        scale = self.cfg_value("DEFAULT_VOLTAGE_METER_SCALE")
         if scale:
             w(f"#define DEFAULT_VOLTAGE_METER_SCALE {scale}")
         copy(grep("DEFAULT_CURRENT_METER_SOURCE"))
-        curscale = awk3(grep("DEFAULT_CURRENT_METER_SCALE"))
+        curscale = self.cfg_value("DEFAULT_CURRENT_METER_SCALE")
         if curscale:
             w(f"#define DEFAULT_CURRENT_METER_SCALE {curscale}")
         copy(grep("ADC_INSTANCE"))
@@ -584,13 +619,26 @@ class Converter:
         # esc serial timer
         print("building ESC")
         if has("ESCSERIAL"):
-            translate("ESCSERIAL_PIN", "#define ESCSERIAL_TIMER_TX_PIN " + awk3(grep("ESCSERIAL_PIN")))
+            v = self.cfg_value("ESCSERIAL_PIN")
+            if v:
+                w(f"#define ESCSERIAL_TIMER_TX_PIN {v}")
             w()
 
         # pinio
         print("building PINIO")
         if has("PINIO[0-9]_"):
             copy(grep("PINIO[0-9]_"))
+            pinio = re.compile(r"^" + S + r"*#" + S + r"*define" + S + r"+PINIO[0-9]_PIN" + S)
+            aliases = set()
+            for ln in self.cfg:
+                if pinio.search(ln):
+                    tok = awk3([ln])
+                    if re.fullmatch(r"[A-Z][A-Z0-9_]*", tok) and not re.fullmatch(r"NONE|P[A-K][0-9]+", tok):
+                        aliases.add(tok)
+            for alias in sorted(aliases):
+                v = self.cfg_value(alias)
+                if v:
+                    w(f"#define {alias} {v}")
             w("#define USE_PINIOBOX")
             w()
 
@@ -620,6 +668,7 @@ class Converter:
         self.sed_lines(lambda ln: None if '"TODO"' in ln else ln)
         self.dedup()
         self.check_timer_tokens(timer_map)
+        self.check_hand_items()
         self.check_conflicts()
 
     def dedup(self):
@@ -656,6 +705,20 @@ class Converter:
             rx = re.compile(r"^" + S + r"*#" + S + r"*define" + S + r"+" + re.escape(tok) + S)
             if not any(rx.search(ln) for ln in self.h.split("\n")):
                 self.notice(f"TIMER_PIN_MAPPING names {tok}, which target.h does not define.")
+
+    def check_hand_items(self):
+        def defined(name, tail=r"(" + S + r"|$)"):
+            rx = re.compile(r"^" + S + r"*#" + S + r"*define" + S + r"+" + name + tail)
+            return any(rx.search(ln) for ln in self.h.split("\n"))
+
+        if defined("USE_DUAL_GYRO") and not defined("GYRO_2_SPI_BUS", S):
+            self.notice("USE_DUAL_GYRO is defined without GYRO_2_SPI_BUS; config.h has no GYRO_2_SPI_INSTANCE. "
+                        "Add the second gyro bus by hand.")
+        if defined("USE_RX_SPI") and not defined("(RX_SPI_CS_PIN|USE_RX_SOFTSPI)"):
+            self.notice("USE_RX_SPI is defined without RX_SPI_CS_PIN; EmuFlight needs the receiver chip select "
+                        "pin. Add it by hand.")
+        if defined("USE_MAG_SPI_AK8963") and not (defined("AK8963_CS_PIN", S) and defined("AK8963_SPI_INSTANCE", S)):
+            self.notice("USE_MAG_SPI_AK8963 is defined without AK8963_CS_PIN or AK8963_SPI_INSTANCE; add both by hand.")
 
     def check_conflicts(self):
         rx = re.compile(r"^" + S + r"*#" + S + r"*define" + S + r"+([A-Z0-9_]+_PIN|MPU_INT_EXTI)" + S + r"+P[A-K][0-9]+")
