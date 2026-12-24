@@ -16,7 +16,7 @@ The old `betaflight/unified-targets` repo (`.config` files, `VEND-TARGETNAME` fo
 
 ## Two implementations
 
-`convert.sh` (bash) and `convert.py` (Python 3, standard library only) are both maintained and must write the same definitions. `tests/parity.py` runs both on the same config and compares `target.h`, `resources/config.h` and `resources/open-items.txt`. It ignores whitespace and alignment and compares `open-items.txt` as a sorted list. A behavior change lands in both tools in the same change.
+`convert.sh` (bash) and `convert.py` (Python 3, standard library only) are both maintained and must write the same definitions. `tests/parity.py` runs both on the same config and compares `target.h`, `resources/config.h` and `resources/open-items.txt`. It collapses whitespace runs outside double-quoted strings, compares `resources/config.h` byte for byte and `open-items.txt` as a sorted list, and compares blank lines and string contents exactly. Both tools must also give the same exit status and abort message. A behavior change lands in both tools in the same change.
 
 `convert.py` keeps the bash semantics on purpose (substring matches, first-field extraction, the order of writes), so that the comparison is exact. Its gyro driver, flash chip, unsupported `USE_` and MCU lists are data tables at the top of the file.
 

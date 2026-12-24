@@ -9,8 +9,9 @@ newline) to test input the reference configs do not hold.
 With no board, every configs/<MFR>/<BOARD>/config.h is converted. Both tools run
 offline: convert.py reads TARGET_CONVERT_CONFIG_DIR, convert.sh gets a stub wget
 that serves the same checkout. Compared files: target.h, resources/config.h and
-resources/open-items.txt. Whitespace and alignment differences are ignored.
-open-items.txt compares as a sorted list. Exit status 1 on any other difference.
+resources/open-items.txt (as a sorted list). Whitespace runs outside double-quoted
+strings are collapsed; blank lines, string contents and config.h bytes are compared
+exactly. Exit status 1 on any other difference.
 """
 
 import concurrent.futures
@@ -46,19 +47,27 @@ if [ "$out" = "-" ]; then cat "$src"; else cp "$src" "$out"; fi
 """
 
 
-def norm_lines(path, sort=False):
+def squeeze(line):
+    """Collapse whitespace runs outside double-quoted strings; keep string contents."""
+    parts = re.split(r'("(?:[^"\\]|\\.)*")', line)
+    return "".join(p if p.startswith('"') and p.endswith('"') and len(p) > 1
+                   else re.sub(r"[ \t\r]+", " ", p) for p in parts).strip()
+
+
+def norm_lines(path, sort=False, exact=False):
     if not os.path.isfile(path):
         return None
-    with open(path, "r", encoding="latin-1", newline="") as f:
-        lines = f.read().split("\n")
-    out = [re.sub(r"[ \t\r]+", " ", ln).strip() for ln in lines]
-    out = [ln for ln in out if ln]
-    return sorted(out) if sort else out
+    with open(path, "rb") as f:
+        raw = f.read().decode("latin-1")
+    if exact:
+        return [raw]
+    out = [squeeze(ln) for ln in raw.split("\n")]
+    return sorted(ln for ln in out if ln) if sort else out
 
 
 def run(cmd, env, cwd):
     p = subprocess.run(cmd, env=env, cwd=cwd, capture_output=True, text=True, errors="replace")
-    return p.returncode
+    return p.returncode, [ln for ln in p.stdout.split("\n") if ln][-2:] if p.returncode else []
 
 
 def compare(board, work, env_sh, env_py):
@@ -66,14 +75,17 @@ def compare(board, work, env_sh, env_py):
     dir_py = os.path.join(work, "py")
     os.makedirs(dir_sh, exist_ok=True)
     os.makedirs(dir_py, exist_ok=True)
-    rc_sh = run(["bash", os.path.join(ROOT, "convert.sh"), board, dir_sh], env_sh, ROOT)
-    rc_py = run([sys.executable, "-I", os.path.join(ROOT, "convert.py"), board, dir_py], env_py, ROOT)
+    rc_sh, msg_sh = run(["bash", os.path.join(ROOT, "convert.sh"), board, dir_sh], env_sh, ROOT)
+    rc_py, msg_py = run([sys.executable, "-I", os.path.join(ROOT, "convert.py"), board, dir_py], env_py, ROOT)
     diffs = []
     if rc_sh != rc_py:
         diffs.append(f"exit status: convert.sh={rc_sh} convert.py={rc_py}")
-    for rel, sort in (("target.h", False), ("resources/config.h", False), ("resources/open-items.txt", True)):
-        a = norm_lines(os.path.join(dir_sh, board, rel), sort)
-        b = norm_lines(os.path.join(dir_py, board, rel), sort)
+    elif msg_sh != msg_py:
+        diffs.append(f"abort message: convert.sh={msg_sh} convert.py={msg_py}")
+    for rel, sort, exact in (("target.h", False, False), ("resources/config.h", False, True),
+                             ("resources/open-items.txt", True, False)):
+        a = norm_lines(os.path.join(dir_sh, board, rel), sort, exact)
+        b = norm_lines(os.path.join(dir_py, board, rel), sort, exact)
         if a != b:
             if a is None or b is None:
                 diffs.append(f"{rel}: written by {'convert.sh' if b is None else 'convert.py'} only")
