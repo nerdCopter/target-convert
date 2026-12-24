@@ -4,7 +4,7 @@
 `target-convert` converts Betaflight `config.h` board definitions into EmuFlight target files (`target.h`); timers, named pins and DMA options are copied verbatim from the reference config. See technical details below.
 
 ## Scope
-Changes are limited to `convert.sh` and the docs. Do not modify EmuFlight source directly.
+Changes are limited to `convert.sh`, `convert.py`, `tests/` and the docs. Maintain `convert.sh` and `convert.py` together: a behavior change lands in both, and `tests/parity.py` must report no difference. Do not modify EmuFlight source directly.
 
 ## Technical Reference
 @info/CONVERTER_DESIGN.md
@@ -22,3 +22,9 @@ Run all five reference targets and ELRS board BETAFPVF4SX1280 (without `--force`
 
 Then copy one output into an EmuFlight worktree and build it (`make <TARGET>`); a header that converts cleanly but does not build is a converter bug.
 No output may contain `MISO`, `MOSI`, `BINDPLUG_PIN`, `TARGET_BOARD_IDENTIFIER` or `target.mk`.
+
+Parity of the two tools (needs a local `betaflight/config` checkout; runs offline):
+```
+python3 -I tests/parity.py <path to betaflight/config checkout>
+```
+Golden files for `convert.py` (skipped when the checkout is another revision): `python3 -I tests/golden.py <path to betaflight/config checkout>`.

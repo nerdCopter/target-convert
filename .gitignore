@@ -14,3 +14,5 @@
 !.github/
 !.github/instructions/
 !.github/instructions/*
+!convert.py
+!tests/

@@ -18,6 +18,11 @@
   * [destination-folder] — optional POSIX path; defaults to `./` if omitted.
   * `-f`/`--force` — optional; overwrite an existing `[destination-folder]/[targetName]`. Without it the script aborts when that folder exists, so a hand-tuned target is never replaced.
 
+#### Python edition:
+* `convert.py` is a second implementation (Python 3, standard library only) with the same parameters and the same output definitions. Both tools are maintained: a behavior change lands in both in the same PR.
+* Run it with `python3 -I convert.py [-f|--force] <targetName> [destination-folder]`. It needs `git` and network access (or a local `betaflight/config` checkout named in `TARGET_CONVERT_CONFIG_DIR`).
+* Check that both tools agree: `python3 -I tests/parity.py <path to betaflight/config checkout> [targetName ...]`. Whitespace and alignment differences are ignored. Any other difference is an error. `python3 -I tests/golden.py <path to betaflight/config checkout>` compares `convert.py` output with stored files for six boards.
+
 #### Examples:
 * `./convert.sh TUNERCF405`
 * `./convert.sh MAMBAF405_2022B ./`
