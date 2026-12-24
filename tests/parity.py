@@ -10,7 +10,7 @@ With no board, every configs/<MFR>/<BOARD>/config.h is converted. Both tools run
 offline: convert.py reads TARGET_CONVERT_CONFIG_DIR, convert.sh gets a stub wget
 that serves the same checkout. Compared files: target.h, resources/config.h and
 resources/open-items.txt (as a sorted list). Whitespace runs outside double-quoted
-strings are collapsed; blank lines, string contents and config.h bytes are compared
+strings and character literals are collapsed; blank lines, string contents and config.h bytes are compared
 exactly. Exit status 1 on any other difference.
 """
 
@@ -47,11 +47,13 @@ if [ "$out" = "-" ]; then cat "$src"; else cp "$src" "$out"; fi
 """
 
 
+LITERAL = re.compile(r'("(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\')')
+
+
 def squeeze(line):
-    """Collapse whitespace runs outside double-quoted strings; keep string contents."""
-    parts = re.split(r'("(?:[^"\\]|\\.)*")', line)
-    return "".join(p if p.startswith('"') and p.endswith('"') and len(p) > 1
-                   else re.sub(r"[ \t\r]+", " ", p) for p in parts).strip()
+    """Collapse whitespace runs outside double-quoted strings and character literals."""
+    parts = LITERAL.split(line)
+    return "".join(p if i % 2 else re.sub(r"[ \t\r]+", " ", p) for i, p in enumerate(parts)).strip()
 
 
 def norm_lines(path, sort=False, exact=False):
