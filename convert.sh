@@ -915,7 +915,7 @@ echo '' >> "${hFile}"
 # a pin define whose value is a name (SPI1_NSS_PIN, PERIPH_12V_EN) needs the reference's define of that name
 for _ in 1 2 3; do
     added=0
-    for pinAlias in $(awk '/^[ \t]*#[ \t]*define[ \t]+[A-Z0-9_]+_(PIN|ALIGN|SPI_INSTANCE)[ \t]+[A-Z][A-Z0-9_]*[ \t]*(\/\/.*)?$/ { print $3 }' "${hFile}" | grep -vE '^(NONE|P[A-K][0-9]+)$' | LC_ALL=C sort -u); do
+    for pinAlias in $(awk '/^[ \t]*#[ \t]*define[ \t]+[A-Z0-9_]+_(PIN|ALIGN|SPI_INSTANCE)[ \t]+[A-Z][A-Z0-9_]*[ \t]*(\/\/.*)?$/ { sub(/^[ \t]*#[ \t]*define[ \t]+[A-Z0-9_]+[ \t]+/, ""); print $1 }' "${hFile}" | grep -vE '^(NONE|P[A-K][0-9]+)$' | LC_ALL=C sort -u); do
         grep -qE "^[[:space:]]*#[[:space:]]*define[[:space:]]+${pinAlias}([[:space:]]|\$)" "${hFile}" && continue
         v=$(cfg_value "${pinAlias}")
         if [[ -n "$v" ]]; then echo "#define ${pinAlias} ${v}" >> "${hFile}"; added=1; fi
