@@ -21,7 +21,7 @@ Run all five reference targets and ELRS board BETAFPVF4SX1280 (without `--force`
 ```
 
 Then copy one output into an EmuFlight worktree and build it (`make <TARGET>`); a header that converts cleanly but does not build is a converter bug.
-No output may contain `MISO`, `MOSI`, `BINDPLUG_PIN`, `TARGET_BOARD_IDENTIFIER` or `target.mk`.
+No output may contain `MISO`, `MOSI`, `BINDPLUG_PIN` or `target.mk`. `TARGET_BOARD_IDENTIFIER` appears only for the AT32F435, H730 and H750 groups.
 
 Parity of the two tools (needs a local `betaflight/config` checkout; runs offline):
 ```
