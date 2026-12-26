@@ -801,6 +801,7 @@ if grep -q USE_SDCARD "$config" ; then
         notice 'SDCARD_SPI_*_CLOCK_DIVIDER values are defaults; validate on hardware (full speed: 2, 4, 8; initialization: 128, 256).'
     else
         echo "#define USE_SDCARD_SDIO" >> "${hFile}"
+        grep -E '^[[:space:]]*#[[:space:]]*define[[:space:]]+SDIO_(CK|CMD|D[0-3])_PIN([[:space:]]|$)|^[[:space:]]*#[[:space:]]*define[[:space:]]+SDIO_(DEVICE|USE_4BIT|CLOCK_DIV)([[:space:]]|$)' "$config" >> "${hFile}"
         if [[ "$mcu" != STM32H7* ]]; then
             notice 'SDIO: define SDIO_DMA DMAx_StreamX in target.h and verify it.'
         fi

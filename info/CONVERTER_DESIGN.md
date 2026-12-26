@@ -50,6 +50,10 @@ The converter copies into `target.h`:
 
 It writes no `timerHardware[]`, `target.c`, `USED_TIMERS`, `USABLE_TIMER_CHANNEL_COUNT` or `TARGET_IO_PORTx`. EmuFlight master raises `#error` for a positive `USABLE_TIMER_CHANNEL_COUNT` and defaults every port mask to `0xffff`. The reference `dmaopt` values win, including any DMA stream collision they carry.
 
+## SD card over SDIO
+
+For an SDIO config the converter writes `USE_SDCARD_SDIO` and copies the reference `SDIO_CK_PIN`, `SDIO_CMD_PIN`, `SDIO_D0_PIN` to `SDIO_D3_PIN`, `SDIO_DEVICE`, `SDIO_USE_4BIT` and `SDIO_CLOCK_DIV` verbatim. EmuFlight reads them in `src/main/pg/sdio.c` and `src/main/drivers/sdio_h7xx.c`; without them the SDIO pins default to `NONE`.
+
 ## GYRO SPI naming
 
 EmuFlight uses:
