@@ -407,7 +407,7 @@ translate 'SPI' "$config" '#define USE_SPI' "${hFile}"
 
 for i in {1..6}
 do
-    translate "SPI${i}_" "$config" "#define USE_SPI_DEVICE_${i}" "${hFile}"
+    translate "^[[:space:]]*#[[:space:]]*define[[:space:]][[:space:]]*SPI${i}_" "$config" "#define USE_SPI_DEVICE_${i}" "${hFile}"
     grep SPI${i}_SCK_PIN "$config" >> "${hFile}"
     grep -E "^[[:space:]]*#[[:space:]]*define[[:space:]]+SPI${i}_(TX|RX)_DMA_OPT[[:space:]]" "$config" >> "${hFile}"
     v=$(cfg_value "SPI${i}_SDI_PIN"); [[ -n "$v" ]] && echo "#define SPI${i}_SDI_PIN        ${v}" >> "${hFile}"
@@ -792,14 +792,14 @@ fi
 
 #I2C
 #grep MAG_I2C_INSTANCE $config >> ${hFile} # purge as it will be duplicated by grep I2CDEV_${i}
-translate 'I2C[1-4]_' "$config" '#define USE_I2C' "${hFile}"
+translate '^[[:space:]]*#[[:space:]]*define[[:space:]][[:space:]]*I2C[1-4]_' "$config" '#define USE_I2C' "${hFile}"
 if grep -qE '^[[:space:]]*#[[:space:]]*define[[:space:]]+[A-Z0-9_]*I2C[A-Z0-9_]*([[:space:]]|$)' "$config" && ! grep -qE '^[[:space:]]*#[[:space:]]*define[[:space:]]+I2C[1-4]_(SCL|SDA)_PIN([[:space:]]|$)' "$config" ; then
     notice 'config.h names an I2C bus but defines no I2Cn_SCL_PIN or I2Cn_SDA_PIN; no I2C device or pin defines are written. Add USE_I2C_DEVICE_n and the pins by hand if the board needs them.'
 fi
 translate 'USE_I2C[0-4]_PULLUP' "$config" '#define USE_I2C_PULLUP' "${hFile}"
 for i in {1..4}
 do
-    if grep -q "I2C${i}_" "$config" ; then
+    if grep -q "^[[:space:]]*#[[:space:]]*define[[:space:]][[:space:]]*I2C${i}_" "$config" ; then
         echo "#define USE_I2C_DEVICE_${i}" >> "${hFile}"
         echo "#define I2C_DEVICE_${i}      (I2CDEV_${i})" >> "${hFile}"
     fi
@@ -915,7 +915,7 @@ echo '' >> "${hFile}"
 # a pin define whose value is a name (SPI1_NSS_PIN, PERIPH_12V_EN) needs the reference's define of that name
 for _ in 1 2 3; do
     added=0
-    for pinAlias in $(awk '/^[ \t]*#[ \t]*define[ \t]+[A-Z0-9_]+_PIN[ \t]+[A-Z][A-Z0-9_]*[ \t]*(\/\/.*)?$/ { print $3 }' "${hFile}" | grep -vE '^(NONE|P[A-K][0-9]+)$' | LC_ALL=C sort -u); do
+    for pinAlias in $(awk '/^[ \t]*#[ \t]*define[ \t]+[A-Z0-9_]+_(PIN|ALIGN|SPI_INSTANCE)[ \t]+[A-Z][A-Z0-9_]*[ \t]*(\/\/.*)?$/ { print $3 }' "${hFile}" | grep -vE '^(NONE|P[A-K][0-9]+)$' | LC_ALL=C sort -u); do
         grep -qE "^[[:space:]]*#[[:space:]]*define[[:space:]]+${pinAlias}([[:space:]]|\$)" "${hFile}" && continue
         v=$(cfg_value "${pinAlias}")
         if [[ -n "$v" ]]; then echo "#define ${pinAlias} ${v}" >> "${hFile}"; added=1; fi

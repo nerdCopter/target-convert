@@ -373,7 +373,7 @@ class Converter:
         print("building SPI")
         translate("SPI", "#define USE_SPI")
         for i in range(1, 7):
-            translate(f"SPI{i}_", f"#define USE_SPI_DEVICE_{i}")
+            translate(r"^" + S + r"*#" + S + r"*define" + S + rf"+SPI{i}_", f"#define USE_SPI_DEVICE_{i}")
             copy(grep(f"SPI{i}_SCK_PIN"))
             copy(grep(r"^" + S + r"*#" + S + r"*define" + S + rf"+SPI{i}_(TX|RX)_DMA_OPT" + S))
             for pin in ("SDI", "SDO"):
@@ -536,7 +536,7 @@ class Converter:
             copy(grep("USE_MAG_QMC5883"))
             w(f"#define MAG_QMC5883L_ALIGN {mag_align}")
 
-        translate("I2C[1-4]_", "#define USE_I2C")
+        translate(r"^" + S + r"*#" + S + r"*define" + S + r"+I2C[1-4]_", "#define USE_I2C")
         named = re.compile(r"^" + S + r"*#" + S + r"*define" + S + r"+[A-Z0-9_]*I2C[A-Z0-9_]*(" + S + r"|$)")
         pins = re.compile(r"^" + S + r"*#" + S + r"*define" + S + r"+I2C[1-4]_(SCL|SDA)_PIN(" + S + r"|$)")
         if any(named.search(ln) for ln in self.cfg) and not any(pins.search(ln) for ln in self.cfg):
@@ -544,7 +544,7 @@ class Converter:
                         "pin defines are written. Add USE_I2C_DEVICE_n and the pins by hand if the board needs them.")
         translate("USE_I2C[0-4]_PULLUP", "#define USE_I2C_PULLUP")
         for i in range(1, 5):
-            if has(f"I2C{i}_"):
+            if has(r"^" + S + r"*#" + S + r"*define" + S + rf"+I2C{i}_"):
                 w(f"#define USE_I2C_DEVICE_{i}")
                 w(f"#define I2C_DEVICE_{i}      (I2CDEV_{i})")
             copy(grep(f"I2CDEV_{i}"))
@@ -668,7 +668,7 @@ class Converter:
 
     def add_pin_aliases(self):
         """A pin define whose value is a name (SPI1_NSS_PIN, PERIPH_12V_EN) needs the reference's define of that name."""
-        use = re.compile(r"^" + S + r"*#" + S + r"*define" + S + r"+[A-Z0-9_]+_PIN" + S + r"+([A-Z][A-Z0-9_]*)" + S
+        use = re.compile(r"^" + S + r"*#" + S + r"*define" + S + r"+[A-Z0-9_]+_(?:PIN|ALIGN|SPI_INSTANCE)" + S + r"+([A-Z][A-Z0-9_]*)" + S
                          + r"*(//.*)?$")
         for _ in range(3):
             lines = self.h.split("\n")
