@@ -1,0 +1,1 @@
+pad shared by several roles, check the board before keeping it: PA0: UART4_TX_PIN RSSI_ADC_PIN
