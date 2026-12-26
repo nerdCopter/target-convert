@@ -106,4 +106,5 @@ A build of converted boards on EmuFlight master fixed these rules. Both tools fo
 - A value comes from the first active `#define` of its name. A different value on a later line becomes an open item.
 - A pin define whose value is a name (`SPI1_NSS_PIN`, `PERIPH_12V_EN`) gets the reference's define of that name, up to three levels.
 - `USE_OCTOSPI` defines are commented out: EmuFlight has no generic OctoSPI support.
+- Each SPI barometer driver gets its own `<driver>_CS_PIN` and `<driver>_SPI_INSTANCE`.
 - Open items name gaps the reference leaves: `USE_DUAL_GYRO` without `GYRO_2_SPI_BUS`, `USE_RX_SPI` without `RX_SPI_CS_PIN`, `USE_MAG_SPI_AK8963` without `AK8963_CS_PIN` or `AK8963_SPI_INSTANCE`, an I2C name without I2C pins.

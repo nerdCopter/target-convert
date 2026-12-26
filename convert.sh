@@ -736,12 +736,19 @@ echo ' - BARO/MAG likely incomplete - please inspect and rectify.'
 #BARO_I2C_INSTANCE #would be duplicated by grep I2CDEV_${i}
 grep BARO_CS_PIN "$config" >> "${hFile}"
 grep BARO_SPI_INSTANCE "$config" >> "${hFile}"
-if grep -q USE_BARO_.*BMP280 "$config" && grep -q BARO_CS_PIN "$config" ; then
-    BARO_CS=$(cfg_value BARO_CS_PIN)
-    BARO_SPI=$(cfg_value BARO_SPI_INSTANCE)
-    echo "#define BMP280_CS_PIN       ${BARO_CS}" >> "${hFile}"
-    echo "#define BMP280_SPI_INSTANCE ${BARO_SPI}" >> "${hFile}"
-fi
+# EmuFlight reads <driver>_CS_PIN and <driver>_SPI_INSTANCE for each SPI barometer driver
+BARO_CS=$(cfg_value BARO_CS_PIN)
+BARO_SPI=$(cfg_value BARO_SPI_INSTANCE)
+for drv in BMP280 MS5611 QMP6988 DPS310 LPS; do
+    if grep -qE "^[[:space:]]*#[[:space:]]*define[[:space:]]+USE_BARO_SPI_${drv}([[:space:]]|\$)" "$config" ; then
+        if [[ -n "${BARO_CS}" && -n "${BARO_SPI}" ]]; then
+            echo "#define ${drv}_CS_PIN       ${BARO_CS}" >> "${hFile}"
+            echo "#define ${drv}_SPI_INSTANCE ${BARO_SPI}" >> "${hFile}"
+        else
+            notice "USE_BARO_SPI_${drv} is defined without BARO_CS_PIN or BARO_SPI_INSTANCE; add ${drv}_CS_PIN and ${drv}_SPI_INSTANCE by hand."
+        fi
+    fi
+done
 
 # MAG
 

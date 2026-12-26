@@ -505,9 +505,17 @@ class Converter:
         print("building I2C (BARO, MAG, etc)")
         copy(grep("BARO_CS_PIN"))
         copy(grep("BARO_SPI_INSTANCE"))
-        if has("USE_BARO_.*BMP280") and has("BARO_CS_PIN"):
-            w("#define BMP280_CS_PIN       " + self.cfg_value("BARO_CS_PIN"))
-            w("#define BMP280_SPI_INSTANCE " + self.cfg_value("BARO_SPI_INSTANCE"))
+        baro_cs = self.cfg_value("BARO_CS_PIN")
+        baro_spi = self.cfg_value("BARO_SPI_INSTANCE")
+        for drv in ("BMP280", "MS5611", "QMP6988", "DPS310", "LPS"):
+            drv_rx = re.compile(r"^" + S + r"*#" + S + r"*define" + S + rf"+USE_BARO_SPI_{drv}(" + S + r"|$)")
+            if any(drv_rx.search(ln) for ln in self.cfg):
+                if baro_cs and baro_spi:
+                    w(f"#define {drv}_CS_PIN       {baro_cs}")
+                    w(f"#define {drv}_SPI_INSTANCE {baro_spi}")
+                else:
+                    self.notice(f"USE_BARO_SPI_{drv} is defined without BARO_CS_PIN or BARO_SPI_INSTANCE; "
+                                f"add {drv}_CS_PIN and {drv}_SPI_INSTANCE by hand.")
 
         mag_align = self.cfg_value("MAG_ALIGN")
         if not mag_align and has("USE_MAG"):
