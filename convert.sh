@@ -637,6 +637,7 @@ done
 
 grep "INVERTER_PIN_UART" "$config" >> "${hFile}"
 grep "USART" "$config" >> "${hFile}"
+grep -E '^[[:space:]]*#[[:space:]]*define[[:space:]]+(SERIALRX_UART|SERIALRX_PROVIDER|ESC_SENSOR_UART)([[:space:]]|$)' "$config" >> "${hFile}"
 totalserial=$(expr $hardserial + $softserial)
 echo "#define SERIAL_PORT_COUNT $(expr $vcpserial + $totalserial)" >> "${hFile}"
 echo '' >> "${hFile}"
