@@ -472,7 +472,8 @@ class Converter:
                 softserial += 1
         copy(grep("INVERTER_PIN_UART"))
         copy(grep("USART"))
-        copy(grep(r"^" + S + r"*#" + S + r"*define" + S + r"+(SERIALRX_UART|SERIALRX_PROVIDER|ESC_SENSOR_UART)(" + S + r"|$)"))
+        for ln in grep(r"^" + S + r"*#" + S + r"*define" + S + r"+(SERIALRX_UART|SERIALRX_PROVIDER|ESC_SENSOR_UART)(" + S + r"|$)"):
+            w(re.sub(r"SERIAL_PORT_UART([123678])\b", r"SERIAL_PORT_USART\1", ln))
         w(f"#define SERIAL_PORT_COUNT {1 + hardserial + softserial}")
         w()
 
