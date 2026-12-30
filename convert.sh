@@ -62,7 +62,7 @@ if [[ ! $( which git ) ]] ; then
 fi
 
 license='/*
- * This file is part of EmuFlight. It is derived from Betaflight.
+ * This file is part of EmuFlight. It is derived from Cleanflight and Betaflight.
  *
  * This is free software. You can redistribute this software
  * and/or modify this software under the terms of the GNU General

@@ -22,7 +22,7 @@ RAW_URL = "https://github.com/betaflight/config/raw/master/configs/{mfr}/{board}
 GENERATED_MESSAGE = "This resource file generated using https://github.com/nerdCopter/target-convert"
 
 LICENSE = """/*
- * This file is part of EmuFlight. It is derived from Betaflight.
+ * This file is part of EmuFlight. It is derived from Cleanflight and Betaflight.
  *
  * This is free software. You can redistribute this software
  * and/or modify this software under the terms of the GNU General
