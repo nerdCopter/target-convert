@@ -72,6 +72,8 @@ EmuFlight uses:
 
 Betaflight config.h uses `GYRO_1_SPI_INSTANCE` and `SPI1`. The converter translates automatically via `sed`.
 
+BMI160 (`USE_ACCGYRO_BMI160`): the converter writes `BMI160_CS_PIN`, `BMI160_SPI_BUS`, `BMI160_INT_EXTI` (from `GYRO_1_EXTI_PIN`), `USE_SPI_GYRO`, `USE_MPU_DATA_READY_SIGNAL` and the alignments. `BMI160_SPI_DIVISOR` is written as 16, the value of the EmuFlight BMI160 targets; the reference config has no such value, so verify it on the board.
+
 ## SPI pin naming
 
 Betaflight config.h uses `SPIn_SDI_PIN` / `SPIn_SDO_PIN` (MISO/MOSI in newer naming).

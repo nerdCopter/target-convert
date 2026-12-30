@@ -94,11 +94,15 @@ GYRO_DRIVERS = [
     ("ACCGYRO_BMI270", ["#define USE_SPI_GYRO"], [],
      ["#define ACC_BMI270_ALIGN         {a}", "#define GYRO_BMI270_ALIGN        {a}",
       "#define BMI270_CS_PIN            {cs}", "#define BMI270_SPI_BUS           {spi}"]),
+    ("ACCGYRO_BMI160", ["#define USE_SPI_GYRO", "#define USE_MPU_DATA_READY_SIGNAL"], [],
+     ["#define ACC_BMI160_ALIGN         {a}", "#define GYRO_BMI160_ALIGN        {a}",
+      "#define BMI160_CS_PIN            {cs}", "#define BMI160_SPI_BUS           {spi}",
+      "#define BMI160_INT_EXTI          {exti}", "#define BMI160_SPI_DIVISOR       16"]),
 ]
 
 RECOGNIZED_GYRO = re.compile(
     r"^[ \t\r\f\v]*#[ \t\r\f\v]*define[ \t\r\f\v]+USE_(GYRO_SPI_(MPU6000|MPU6500|MPU9250|ICM20689"
-    r"|ICM20601|ICM20602|ICM42688P)|ACCGYRO_BMI270)([ \t\r\f\v]|$)")
+    r"|ICM20601|ICM20602|ICM42688P)|ACCGYRO_BMI(270|160))([ \t\r\f\v]|$)")
 
 S = r"[ \t\r\f\v]"
 NOTICE_SDIO = "SDIO: define SDIO_DMA DMAx_StreamX in target.h and verify it."
@@ -441,12 +445,12 @@ class Converter:
                         w(ctext)
                 if has("GYRO_1_SPI_INSTANCE"):
                     for t in templ:
-                        w(t.format(a=g1_align, cs=g1_cs, spi=g1_spi) + ("" if "_SPI_BUS" not in t else ""))
+                        w(t.format(a=g1_align, cs=g1_cs, spi=g1_spi, exti=g1_exti) + ("" if "_SPI_BUS" not in t else ""))
                 w()
 
         if not any(RECOGNIZED_GYRO.search(ln) for ln in self.cfg):
             self.notice("no recognized gyro-enable define found in config.h (checked models: MPU6000, "
-                        "MPU6500, MPU9250, ICM20689, ICM20601, ICM20602, ICM42688P, BMI270); check the "
+                        "MPU6500, MPU9250, ICM20689, ICM20601, ICM20602, ICM42688P, BMI270, BMI160); check the "
                         "gyro defines and add missing ones by hand.")
 
         # uarts, softserial
