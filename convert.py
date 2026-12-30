@@ -445,6 +445,9 @@ class Converter:
                         w(ctext)
                 if has("GYRO_1_SPI_INSTANCE"):
                     for t in templ:
+                        if "{exti}" in t and not g1_exti:
+                            self.notice("BMI160 needs GYRO_1_EXTI_PIN for BMI160_INT_EXTI; add it by hand.")
+                            continue
                         w(t.format(a=g1_align, cs=g1_cs, spi=g1_spi, exti=g1_exti) + ("" if "_SPI_BUS" not in t else ""))
                 w()
 

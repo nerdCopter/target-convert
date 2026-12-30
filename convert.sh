@@ -591,7 +591,11 @@ else #individual gyro/all defines
             echo "#define GYRO_BMI160_ALIGN        ${G1_align}" >> "$hFile"
             echo "#define BMI160_CS_PIN            ${G1_csPin}" >> "$hFile"
             echo "#define BMI160_SPI_BUS           ${G1_spi}"  >> "$hFile"
-            echo "#define BMI160_INT_EXTI          ${G1_extiPin}" >> "$hFile"
+            if [[ -n "$G1_extiPin" ]]; then
+                echo "#define BMI160_INT_EXTI          ${G1_extiPin}" >> "$hFile"
+            else
+                notice 'BMI160 needs GYRO_1_EXTI_PIN for BMI160_INT_EXTI; add it by hand.'
+            fi
             echo '#define BMI160_SPI_DIVISOR       16' >> "$hFile"
             echo ' - defined BMI160'
         fi
