@@ -213,6 +213,7 @@ rm -f "${dest}/target.c" "${dest}/target.mk" "${resources}/timers.txt"
 # new
 #define USE_GYRO_SPI_ICM42688P
 #define USE_ACCGYRO_BMI270
+#define USE_ACCGYRO_BMI160
 
 # betaflight
 #define USE_GYRO_SPI_ICM20602
@@ -580,11 +581,32 @@ else #individual gyro/all defines
         fi
         echo '' >> "${hFile}"
     fi
+
+    # BMI160
+    #define USE_ACCGYRO_BMI160
+    if grep -q ACCGYRO_BMI160 "$config" ; then
+        echo '#define USE_SPI_GYRO' >> "$hFile"
+        echo '#define USE_MPU_DATA_READY_SIGNAL' >> "$hFile"
+        if grep -q GYRO_1_SPI_INSTANCE "$config" ; then
+            echo "#define ACC_BMI160_ALIGN         ${G1_align}" >> "$hFile"
+            echo "#define GYRO_BMI160_ALIGN        ${G1_align}" >> "$hFile"
+            echo "#define BMI160_CS_PIN            ${G1_csPin}" >> "$hFile"
+            echo "#define BMI160_SPI_BUS           ${G1_spi}"  >> "$hFile"
+            if [[ -n "$G1_extiPin" ]]; then
+                echo "#define BMI160_INT_EXTI          ${G1_extiPin}" >> "$hFile"
+            else
+                notice 'BMI160 needs GYRO_1_EXTI_PIN for BMI160_INT_EXTI; add it by hand.'
+            fi
+            echo '#define BMI160_SPI_DIVISOR       16' >> "$hFile"
+            echo ' - defined BMI160'
+        fi
+        echo '' >> "${hFile}"
+    fi
 fi
 
 # the gyro defines below cover only these drivers; report a config that enables none of them
-if ! grep -qE '^[[:space:]]*#[[:space:]]*define[[:space:]]+USE_(GYRO_SPI_(MPU6000|MPU6500|MPU9250|ICM20689|ICM20601|ICM20602|ICM42688P)|ACCGYRO_BMI270)([[:space:]]|$)' "$config" ; then
-    notice 'no recognized gyro-enable define found in config.h (checked models: MPU6000, MPU6500, MPU9250, ICM20689, ICM20601, ICM20602, ICM42688P, BMI270); check the gyro defines and add missing ones by hand.'
+if ! grep -qE '^[[:space:]]*#[[:space:]]*define[[:space:]]+USE_(GYRO_SPI_(MPU6000|MPU6500|MPU9250|ICM20689|ICM20601|ICM20602|ICM42688P)|ACCGYRO_BMI(270|160))([[:space:]]|$)' "$config" ; then
+    notice 'no recognized gyro-enable define found in config.h (checked models: MPU6000, MPU6500, MPU9250, ICM20689, ICM20601, ICM20602, ICM42688P, BMI270, BMI160); check the gyro defines and add missing ones by hand.'
 fi
 
 ## vcp, uarts, softserial
