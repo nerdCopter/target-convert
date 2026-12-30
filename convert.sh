@@ -213,6 +213,7 @@ rm -f "${dest}/target.c" "${dest}/target.mk" "${resources}/timers.txt"
 # new
 #define USE_GYRO_SPI_ICM42688P
 #define USE_ACCGYRO_BMI270
+#define USE_ACCGYRO_BMI160
 
 # betaflight
 #define USE_GYRO_SPI_ICM20602
