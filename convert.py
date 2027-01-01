@@ -403,7 +403,8 @@ class Converter:
         g1_exti = self.cfg_value("GYRO_1_EXTI_PIN")
         g1_spi = re.sub(r"^SPI([1-6])$", r"SPIDEV_\1", self.cfg_value("GYRO_1_SPI_INSTANCE"))
 
-        if not has("GYRO_2_"):
+        gyro2 = has("GYRO_2_") and has(r"^" + S + r"*#" + S + r"*define" + S + r"+GYRO_2_SPI_INSTANCE" + S + r"+[^ \t\r\f\v]")
+        if not gyro2:
             if has("GYRO_1_EXTI_PIN"):
                 w(f"#define MPU_INT_EXTI         {g1_exti}")
                 w()
@@ -414,7 +415,6 @@ class Converter:
             ln = ln.replace("_SPI_INSTANCE", "_SPI_BUS", 1)
             return re.sub(r"\bSPI([1-6])\b", r"SPIDEV_\1", ln)
 
-        gyro2 = has("GYRO_2_")
         if gyro2:
             w(f"#define ACC_1_ALIGN          {g1_align}")
             w(f"#define GYRO_1_ALIGN         {g1_align}")
@@ -523,13 +523,17 @@ class Converter:
                     w(f"#define {drv}_CS_PIN       {baro_cs}")
                     w(f"#define {drv}_SPI_INSTANCE {baro_spi}")
                 else:
+                    if not baro_cs:
+                        w(f"#define {drv}_CS_PIN       NONE")
+                    if baro_spi:
+                        w(f"#define {drv}_SPI_INSTANCE {baro_spi}")
                     self.notice(f"USE_BARO_SPI_{drv} is defined without BARO_CS_PIN or BARO_SPI_INSTANCE; "
                                 f"add {drv}_CS_PIN and {drv}_SPI_INSTANCE by hand.")
 
         mag_align = self.cfg_value("MAG_ALIGN")
         if not mag_align and has("USE_MAG"):
             mag_align = "CW0_DEG"
-        if has("USE_MAG_SPI_AK8963"):
+        if has("USE_MAG_SPI_AK8963") and has(r"^" + S + r"*#" + S + r"*define" + S + r"+USE_SPI_MAG(" + S + r"|$)"):
             w("#define USE_SPI_MAG")
             v = self.cfg_value("MAG_CS_PIN")
             if v:
@@ -744,10 +748,11 @@ class Converter:
             self.notice("config.h runs the firmware or the configuration from external flash, which EmuFlight supports "
                         "only through FC_VMA_ADDRESS and CONFIG_IN_EXTERNAL_FLASH in a hand-made target.h. The link "
                         "fails when the firmware does not fit the internal flash.")
-        if defined("USE_DUAL_GYRO") and not defined("GYRO_2_SPI_BUS", S):
-            self.notice("USE_DUAL_GYRO is defined without GYRO_2_SPI_BUS; config.h has no GYRO_2_SPI_INSTANCE. "
-                        "Add the second gyro bus by hand.")
+        if self.has("GYRO_2_") and not defined("GYRO_2_SPI_BUS", S):
+            self.notice("config.h has GYRO_2_ defines without GYRO_2_SPI_INSTANCE; no second gyro defines are "
+                        "written. Add the second gyro bus by hand.")
         if defined("USE_RX_SPI") and not defined("(RX_SPI_CS_PIN|USE_RX_SOFTSPI)"):
+            self.w("#define RX_SPI_CS_PIN NONE")
             self.notice("USE_RX_SPI is defined without RX_SPI_CS_PIN; EmuFlight needs the receiver chip select "
                         "pin. Add it by hand.")
         if defined("USE_MAG_SPI_AK8963") and not (defined("AK8963_CS_PIN", S) and defined("AK8963_SPI_INSTANCE", S)):
