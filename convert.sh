@@ -443,7 +443,12 @@ G1_csPin=$(cfg_value GYRO_1_CS_PIN)
 G1_extiPin=$(cfg_value GYRO_1_EXTI_PIN)
 G1_spi=$(cfg_value GYRO_1_SPI_INSTANCE | sed 's/^SPI\([1-6]\)$/SPIDEV_\1/')
 
-if ! grep -q "GYRO_2_" "$config" ; then
+hasGyro2=0
+if grep -q "GYRO_2_" "$config" && grep -qE '^[[:space:]]*#[[:space:]]*define[[:space:]]+GYRO_2_SPI_INSTANCE[[:space:]]+[^[:space:]]' "$config" ; then
+    hasGyro2=1
+fi
+
+if [[ $hasGyro2 -eq 0 ]] ; then
     if grep -q GYRO_1_EXTI_PIN "$config" ; then
         echo "#define MPU_INT_EXTI         ${G1_extiPin}" >> "$hFile"
         echo ' - defined MPU_INT_EXTI'
@@ -455,7 +460,7 @@ fi
 
 G1_align=$(cfg_value GYRO_1_ALIGN)
 [[ -z "$G1_align" ]] && G1_align='CW0_DEG' # default
-if grep -q "GYRO_2_" "$config" ; then # only define GYRO_1 when GYRO_2 exists; will otherwise define actual GYRO
+if [[ $hasGyro2 -eq 1 ]] ; then # only define GYRO_1 when GYRO_2 exists; will otherwise define actual GYRO
     echo "#define ACC_1_ALIGN          ${G1_align}" >> "${hFile}"
     echo "#define GYRO_1_ALIGN         ${G1_align}" >> "${hFile}"
     grep GYRO_1_CS_PIN "$config" >> "${hFile}"
@@ -466,16 +471,16 @@ if grep -q "GYRO_2_" "$config" ; then # only define GYRO_1 when GYRO_2 exists; w
 fi
 
 # dual gyro
-if grep -q "GYRO_2_" "$config" ; then
+if [[ $hasGyro2 -eq 1 ]] ; then
     echo '#define USE_DUAL_GYRO' >> "${hFile}"
     echo '' >> "${hFile}"
 fi
-if grep -q "GYRO_2_" "$config" ; then
+if [[ $hasGyro2 -eq 1 ]] ; then
     v=$(cfg_value DEFAULT_GYRO_TO_USE); [[ -n "$v" ]] && echo "#define GYRO_CONFIG_USE_GYRO_DEFAULT $v" >> "${hFile}"
 fi
 G2_align=$(cfg_value GYRO_2_ALIGN)
 [[ -z "$G2_align" ]] && G2_align='CW0_DEG' # default
-if grep -q "GYRO_2_" "$config" ; then
+if [[ $hasGyro2 -eq 1 ]] ; then
     echo "#define ACC_2_ALIGN          ${G2_align}" >> "${hFile}"
     echo "#define GYRO_2_ALIGN         ${G2_align}" >> "${hFile}"
     grep GYRO_2_CS_PIN "$config" >> "${hFile}"
@@ -768,6 +773,12 @@ for drv in BMP280 MS5611 QMP6988 DPS310 LPS; do
             echo "#define ${drv}_CS_PIN       ${BARO_CS}" >> "${hFile}"
             echo "#define ${drv}_SPI_INSTANCE ${BARO_SPI}" >> "${hFile}"
         else
+            if [[ -z "${BARO_CS}" ]]; then
+                echo "#define ${drv}_CS_PIN       NONE" >> "${hFile}"
+            fi
+            if [[ -n "${BARO_SPI}" ]]; then
+                echo "#define ${drv}_SPI_INSTANCE ${BARO_SPI}" >> "${hFile}"
+            fi
             notice "USE_BARO_SPI_${drv} is defined without BARO_CS_PIN or BARO_SPI_INSTANCE; add ${drv}_CS_PIN and ${drv}_SPI_INSTANCE by hand."
         fi
     fi
@@ -798,7 +809,7 @@ fi
 #if [[ $(grep USE_MAG $config) ]] ; then
 #    echo "#define MAG_ALIGN          ${MAG_align} //technically this will go unused" >> ${hFile}
 #fi
-if grep -q USE_MAG_SPI_AK8963 "$config" ; then
+if grep -q USE_MAG_SPI_AK8963 "$config" && grep -qE '^[[:space:]]*#[[:space:]]*define[[:space:]]+USE_SPI_MAG([[:space:]]|$)' "$config" ; then
     echo '#define USE_SPI_MAG' >> "${hFile}"
     v=$(cfg_value MAG_CS_PIN); [[ -n "$v" ]] && echo "#define AK8963_CS_PIN $v" >> "${hFile}"
     v=$(cfg_value MAG_SPI_INSTANCE); [[ -n "$v" ]] && echo "#define AK8963_SPI_INSTANCE $v" >> "${hFile}"
@@ -963,11 +974,12 @@ if grep -qE '^[[:space:]]*#[[:space:]]*define[[:space:]]+(USE_FIRMWARE_PARTITION
     notice 'config.h runs the firmware or the configuration from external flash, which EmuFlight supports only through FC_VMA_ADDRESS and CONFIG_IN_EXTERNAL_FLASH in a hand-made target.h. The link fails when the firmware does not fit the internal flash.'
 fi
 # EmuFlight reads GYRO_2_SPI_BUS for a dual gyro
-if grep -qE '^[[:space:]]*#[[:space:]]*define[[:space:]]+USE_DUAL_GYRO([[:space:]]|$)' "${hFile}" && ! grep -qE '^[[:space:]]*#[[:space:]]*define[[:space:]]+GYRO_2_SPI_BUS[[:space:]]' "${hFile}" ; then
-    notice 'USE_DUAL_GYRO is defined without GYRO_2_SPI_BUS; config.h has no GYRO_2_SPI_INSTANCE. Add the second gyro bus by hand.'
+if grep -q "GYRO_2_" "$config" && ! grep -qE '^[[:space:]]*#[[:space:]]*define[[:space:]]+GYRO_2_SPI_BUS[[:space:]]' "${hFile}" ; then
+    notice 'config.h has GYRO_2_ defines without GYRO_2_SPI_INSTANCE; no second gyro defines are written. Add the second gyro bus by hand.'
 fi
 # EmuFlight needs a chip select pin for the SPI receiver and pin and bus defines for the AK8963 magnetometer
 if grep -qE '^[[:space:]]*#[[:space:]]*define[[:space:]]+USE_RX_SPI([[:space:]]|$)' "${hFile}" && ! grep -qE '^[[:space:]]*#[[:space:]]*define[[:space:]]+(RX_SPI_CS_PIN|USE_RX_SOFTSPI)([[:space:]]|$)' "${hFile}" ; then
+    echo '#define RX_SPI_CS_PIN NONE' >> "${hFile}"
     notice 'USE_RX_SPI is defined without RX_SPI_CS_PIN; EmuFlight needs the receiver chip select pin. Add it by hand.'
 fi
 if grep -qE '^[[:space:]]*#[[:space:]]*define[[:space:]]+USE_MAG_SPI_AK8963([[:space:]]|$)' "${hFile}" && { ! grep -qE '^[[:space:]]*#[[:space:]]*define[[:space:]]+AK8963_CS_PIN[[:space:]]' "${hFile}" || ! grep -qE '^[[:space:]]*#[[:space:]]*define[[:space:]]+AK8963_SPI_INSTANCE[[:space:]]' "${hFile}" ; } ; then
